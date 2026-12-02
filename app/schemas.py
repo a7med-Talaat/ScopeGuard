@@ -13,7 +13,7 @@ class AnalyzeRequest(BaseModel):
 
     text: str = Field(..., min_length=30, max_length=6000)
     role: Literal["freelancer", "agency", "employee"] = "freelancer"
-    provider: Literal["gemini", "groq", "openrouter"] = "gemini"
+    provider: Literal["groq", "gemini"] = "groq"
     model: str | None = Field(default=None, max_length=120)
 
     @field_validator("text")

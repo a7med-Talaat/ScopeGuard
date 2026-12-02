@@ -1,27 +1,13 @@
 import json
 import os
 import re
-import time
 from xml.sax.saxutils import escape as xml_escape
 import httpx
 from pydantic import ValidationError
 from app.schemas import AnalysisReport
 
 ALLOWED_ROLES = {"freelancer", "agency", "employee"}
-
 GROQ_CHAT_URL = "https://api.groq.com/openai/v1/chat/completions"
-OPENROUTER_CHAT_URL = "https://openrouter.ai/api/v1/chat/completions"
-OPENROUTER_MODELS_URL = "https://openrouter.ai/api/v1/models"
-
-FALLBACK_OPENROUTER_FREE_MODELS = [
-    {"id": "google/gemma-4-31b-it:free", "name": "Google Gemma 4 31B (Free)"},
-    {"id": "google/gemma-4-26b-a4b-it:free", "name": "Google Gemma 4 26B (Free)"},
-    {"id": "nvidia/nemotron-3.5-lightning:free", "name": "NVIDIA Nemotron 3.5 Lightning (Free)"},
-    {"id": "nvidia/nemotron-3.5-super-vl:free", "name": "NVIDIA Nemotron 3.5 Super VL (Free)"},
-]
-
-_models_cache: tuple[float, list[dict[str, str]]] = (0.0, [])
-_MODELS_CACHE_TTL = 600.0  # 10 minutes
 
 
 class AnalyzerConfigError(Exception):
@@ -121,12 +107,11 @@ def build_gemini_payload(contract_text: str, role: str) -> dict:
     }
 
 
-def build_openai_compat_payload(
-    contract_text: str, role: str, model: str, use_json_mode: bool = True
-) -> dict:
-    payload: dict = {
+def build_groq_payload(contract_text: str, role: str, model: str) -> dict:
+    return {
         "model": model,
         "temperature": 0.2,
+        "response_format": {"type": "json_object"},
         "messages": [
             {
                 "role": "system",
@@ -138,9 +123,6 @@ def build_openai_compat_payload(
             },
         ],
     }
-    if use_json_mode:
-        payload["response_format"] = {"type": "json_object"}
-    return payload
 
 
 def _extract_json_object(raw_text: str) -> dict:
@@ -154,33 +136,6 @@ def _extract_json_object(raw_text: str) -> dict:
         if start != -1 and end > start:
             cleaned = cleaned[start : end + 1]
     return json.loads(cleaned)
-
-
-async def fetch_openrouter_free_models() -> list[dict[str, str]]:
-    """Fetch active :free models from OpenRouter with caching and static fallback."""
-    global _models_cache
-    now = time.monotonic()
-    cached_at, cached_list = _models_cache
-    if cached_list and (now - cached_at) < _MODELS_CACHE_TTL:
-        return cached_list
-
-    try:
-        async with httpx.AsyncClient(timeout=6.0) as client:
-            resp = await client.get(OPENROUTER_MODELS_URL)
-        if resp.status_code == 200:
-            items = resp.json().get("data", [])
-            free_models = [
-                {"id": m["id"], "name": m.get("name") or m["id"]}
-                for m in items
-                if isinstance(m.get("id"), str) and m["id"].endswith(":free")
-            ]
-            if free_models:
-                _models_cache = (now, free_models[:25])
-                return free_models[:25]
-    except (httpx.HTTPError, ValueError, TypeError, KeyError):
-        pass
-
-    return FALLBACK_OPENROUTER_FREE_MODELS
 
 
 async def _call_gemini(
@@ -205,7 +160,7 @@ async def _call_gemini(
     if response.status_code in (400, 401, 403):
         raise AnalyzerAuthError("Invalid or unauthorized Gemini API key.")
     if response.status_code == 429:
-        raise AnalyzerUpstreamError("Gemini rate limit reached. Wait briefly or switch provider.")
+        raise AnalyzerUpstreamError("Gemini rate limit reached. Wait briefly or switch to Groq.")
     if response.status_code >= 400:
         raise AnalyzerUpstreamError(f"Gemini API returned status {response.status_code}.")
 
@@ -217,91 +172,57 @@ async def _call_gemini(
         raise AnalyzerUpstreamError("Unexpected response format from Gemini API.") from exc
 
 
-async def _call_openai_compatible(
-    provider_label: str,
-    endpoint: str,
-    contract_text: str,
-    role: str,
-    model: str,
-    api_key: str,
-    use_json_mode: bool = True,
-    extra_headers: dict[str, str] | None = None,
+async def _call_groq(
+    contract_text: str, role: str, model: str, api_key: str
 ) -> AnalysisReport:
-    payload = build_openai_compat_payload(contract_text, role, model, use_json_mode=use_json_mode)
-    headers = {
-        "Content-Type": "application/json",
-        "Authorization": f"Bearer {api_key}",
-    }
-    if extra_headers:
-        headers.update(extra_headers)
+    payload = build_groq_payload(contract_text, role, model)
 
     try:
         async with httpx.AsyncClient(timeout=30.0) as client:
-            response = await client.post(endpoint, headers=headers, json=payload)
+            response = await client.post(
+                GROQ_CHAT_URL,
+                headers={
+                    "Content-Type": "application/json",
+                    "Authorization": f"Bearer {api_key}",
+                },
+                json=payload,
+            )
     except httpx.HTTPError as exc:
-        raise AnalyzerUpstreamError(f"Failed to reach {provider_label} API.") from exc
+        raise AnalyzerUpstreamError("Failed to reach Groq API.") from exc
 
     if response.status_code in (401, 403):
-        raise AnalyzerAuthError(f"Invalid or unauthorized {provider_label} API key.")
+        raise AnalyzerAuthError("Invalid or unauthorized Groq API key.")
     if response.status_code == 429:
-        raise AnalyzerUpstreamError(
-            f"{provider_label} rate limit reached. Wait briefly or try another provider/model."
-        )
+        raise AnalyzerUpstreamError("Groq rate limit reached. Wait briefly or switch to Gemini.")
     if response.status_code >= 400:
-        raise AnalyzerUpstreamError(f"{provider_label} API returned status {response.status_code}.")
+        raise AnalyzerUpstreamError(f"Groq API returned status {response.status_code}.")
 
     try:
         body = response.json()
         raw_text = body["choices"][0]["message"]["content"]
         return AnalysisReport.model_validate(_extract_json_object(raw_text))
     except (KeyError, IndexError, TypeError, json.JSONDecodeError, ValidationError) as exc:
-        raise AnalyzerUpstreamError(f"Unexpected response format from {provider_label} API.") from exc
+        raise AnalyzerUpstreamError("Unexpected response format from Groq API.") from exc
 
 
 async def analyze_contract(
     contract_text: str,
     role: str = "freelancer",
-    provider: str = "gemini",
+    provider: str = "groq",
     model: str | None = None,
     user_api_key: str | None = None,
 ) -> AnalysisReport:
     supplied_key = (user_api_key or "").strip()
 
-    if provider == "groq":
-        resolved_key = supplied_key or os.getenv("GROQ_API_KEY", "").strip()
+    if provider == "gemini":
+        resolved_key = supplied_key or os.getenv("GEMINI_API_KEY", "").strip()
         if not resolved_key:
-            raise AnalyzerConfigError("Please provide your Groq API key (free at console.groq.com).")
-        resolved_model = (model or os.getenv("GROQ_MODEL", "")).strip() or "openai/gpt-oss-120b"
-        return await _call_openai_compatible(
-            provider_label="Groq",
-            endpoint=GROQ_CHAT_URL,
-            contract_text=contract_text,
-            role=role,
-            model=resolved_model,
-            api_key=resolved_key,
-            use_json_mode=True,
-        )
+            raise AnalyzerConfigError("Please provide your Gemini API key (free at aistudio.google.com).")
+        resolved_model = (model or os.getenv("GEMINI_MODEL", "")).strip() or "gemini-2.5-flash"
+        return await _call_gemini(contract_text, role, resolved_model, resolved_key)
 
-    if provider == "openrouter":
-        resolved_key = supplied_key or os.getenv("OPENROUTER_API_KEY", "").strip()
-        if not resolved_key:
-            raise AnalyzerConfigError("Please provide your OpenRouter API key (free at openrouter.ai/keys).")
-        resolved_model = (
-            (model or os.getenv("OPENROUTER_MODEL", "")).strip() or "google/gemma-4-31b-it:free"
-        )
-        return await _call_openai_compatible(
-            provider_label="OpenRouter",
-            endpoint=OPENROUTER_CHAT_URL,
-            contract_text=contract_text,
-            role=role,
-            model=resolved_model,
-            api_key=resolved_key,
-            use_json_mode=False,
-            extra_headers={"X-Title": "ScopeGuard"},
-        )
-
-    resolved_key = supplied_key or os.getenv("GEMINI_API_KEY", "").strip()
+    resolved_key = supplied_key or os.getenv("GROQ_API_KEY", "").strip()
     if not resolved_key:
-        raise AnalyzerConfigError("Please provide your Gemini API key (free at aistudio.google.com).")
-    resolved_model = (model or os.getenv("GEMINI_MODEL", "")).strip() or "gemini-2.5-flash"
-    return await _call_gemini(contract_text, role, resolved_model, resolved_key)
+        raise AnalyzerConfigError("Please provide your Groq API key (free at console.groq.com).")
+    resolved_model = (model or os.getenv("GROQ_MODEL", "")).strip() or "openai/gpt-oss-120b"
+    return await _call_groq(contract_text, role, resolved_model, resolved_key)

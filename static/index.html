@@ -1,122 +1,174 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl">
+<html lang="ar" dir="rtl" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ScopeGuard — فاحص مخاطر العروض والعقود</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body>
+  <div class="bg-grid" aria-hidden="true"></div>
+
   <div class="container">
     <header class="header">
-      <div class="brand-row">
-        <span class="brand-mark">SG</span>
-        <h1>ScopeGuard</h1>
+      <div class="header-main">
+        <div class="brand-row">
+          <span class="brand-mark">SG</span>
+          <div>
+            <h1>ScopeGuard</h1>
+            <p class="subtitle">حلّل أي عرض شغل أو عقد عمل لاكتشاف المخاطر، وتجهيز أسئلة التفاوض، وصياغة الرد.</p>
+          </div>
+        </div>
+        <button type="button" id="theme-toggle" class="btn-icon" aria-label="تبديل المظهر"></button>
       </div>
-      <p class="subtitle">حلّل أي عرض شغل أو عقد عمل (عربي أو إنجليزي) لاكتشاف البنود الغامضة والمخاطر قبل الموافقة.</p>
     </header>
 
     <section class="composer">
-      <div class="provider-panel">
-        <div class="provider-row">
-          <div class="field-inline">
-            <label for="provider-select">المزود:</label>
-            <select id="provider-select">
-              <option value="groq">Groq (مجاني وسريع - GPT-OSS 120B)</option>
-              <option value="gemini">Google Gemini (BYOK)</option>
-              <option value="openrouter">OpenRouter (موديلات :free)</option>
-            </select>
-          </div>
-
-          <div class="field-inline">
-            <label for="model-select">الموديل:</label>
-            <select id="model-select"></select>
-          </div>
+      <!-- Provider Segmented Control + Model + Smart Key Box -->
+      <div class="provider-bar">
+        <div class="segmented" role="tablist" aria-label="اختر المزود">
+          <button type="button" class="seg-btn active" data-provider="groq" role="tab" aria-selected="true">
+            <span>Groq</span>
+            <span id="status-groq" class="status-dot"></span>
+          </button>
+          <button type="button" class="seg-btn" data-provider="gemini" role="tab" aria-selected="false">
+            <span>Google Gemini</span>
+            <span id="status-gemini" class="status-dot"></span>
+          </button>
         </div>
 
-        <div id="api-key-row" class="api-key-row">
-          <div class="api-key-input-wrap">
-            <label id="api-key-label" for="api-key-input">Gemini API Key:</label>
-            <input
-              id="api-key-input"
-              type="password"
-              autocomplete="off"
-              spellcheck="false"
-              placeholder="AIza..."
-            />
-            <button type="button" id="toggle-key-vis" class="btn-ghost">إظهار</button>
-            <button type="button" id="clear-key-btn" class="btn-ghost">مسح</button>
+        <div class="controls-right">
+          <div class="field-inline">
+            <label for="model-select">الموديل</label>
+            <select id="model-select"></select>
           </div>
-          <p id="provider-hint" class="provider-hint">
-            مفتاحك يُحفظ في جلسة المتصفح فقط (sessionStorage) ولا يُخزن على السيرفر.
-          </p>
+          <div class="field-inline">
+            <label for="role-select">صفتك</label>
+            <select id="role-select">
+              <option value="freelancer">مستقل</option>
+              <option value="agency">شركة / فريق</option>
+              <option value="employee">متقدم لوظيفة</option>
+            </select>
+          </div>
         </div>
       </div>
 
-      <div class="toolbar">
-        <div class="field-inline">
-          <label for="role-select">صفتك في الاتفاق:</label>
-          <select id="role-select">
-            <option value="freelancer">مستقل (Freelancer)</option>
-            <option value="agency">فريق / شركة (Agency)</option>
-            <option value="employee">متقدم لوظيفة (Employee)</option>
-          </select>
+      <div id="api-key-box" class="api-key-box">
+        <div class="api-key-input-wrap">
+          <label id="api-key-label" for="api-key-input">API Key:</label>
+          <input
+            id="api-key-input"
+            type="password"
+            autocomplete="off"
+            spellcheck="false"
+            placeholder="أدخل مفتاحك..."
+          />
+          <button type="button" id="toggle-key-vis" class="btn-ghost">إظهار</button>
+          <button type="button" id="clear-key-btn" class="btn-ghost">مسح</button>
         </div>
+        <p id="provider-hint" class="provider-hint"></p>
+      </div>
 
-        <div class="sample-actions">
-          <span class="muted-label">جرّب مثالاً:</span>
-          <button type="button" class="btn-ghost" id="sample-ar">عرض عربي</button>
-          <button type="button" class="btn-ghost" id="sample-en">English Offer</button>
-        </div>
+      <!-- Sample Presets -->
+      <div class="samples-row">
+        <span class="muted-label">نماذج سريعة:</span>
+        <button type="button" class="chip-btn" id="sample-ar">عرض عربي خطير</button>
+        <button type="button" class="chip-btn" id="sample-en">English Trap Offer</button>
+        <button type="button" class="chip-btn" id="sample-inj">اختبار Prompt Injection</button>
+        <button type="button" class="chip-btn subtle" id="clear-text-btn">مسح النص</button>
       </div>
 
       <textarea
         id="contract-input"
-        rows="8"
+        rows="7"
         maxlength="6000"
-        placeholder="الصق نص عرض الشغل أو العقد هنا (على الأقل 30 حرفاً، بحد أقصى 6000 حرف)..."
+        placeholder="الصق نص عرض الشغل أو العقد هنا (30 إلى 6000 حرف، يدعم العربية والإنجليزية)..."
       ></textarea>
 
       <div class="composer-footer">
-        <span id="char-counter" class="char-counter">0 / 6000 حرف</span>
-        <button type="button" id="analyze-btn" class="btn-primary">تحليل المخاطر</button>
+        <div class="counter-wrap">
+          <span id="char-counter" class="char-counter">0 / 6000 حرف • 0 كلمة</span>
+          <div class="length-track"><div id="length-fill" class="length-fill"></div></div>
+        </div>
+        <button type="button" id="analyze-btn" class="btn-primary">
+          <span id="analyze-btn-label">تحليل المخاطر</span>
+        </button>
       </div>
     </section>
 
     <div id="error-banner" class="error-banner" hidden role="alert"></div>
 
+    <!-- Results Dashboard -->
     <section id="results-section" class="results" hidden>
-      <div class="result-header">
-        <div>
-          <h2>تقرير الفحص</h2>
-          <p id="summary-text" class="summary-text"></p>
+      <div class="risk-hero">
+        <div class="gauge-wrap" aria-label="مؤشر درجة الخطورة">
+          <svg class="gauge-svg" viewBox="0 0 120 120" width="112" height="112">
+            <circle class="gauge-bg" cx="60" cy="60" r="50" />
+            <circle id="gauge-arc" class="gauge-arc" cx="60" cy="60" r="50" />
+          </svg>
+          <div class="gauge-center">
+            <span id="risk-score-num" class="risk-score-num">0</span>
+            <span class="risk-score-label">/ 100</span>
+          </div>
         </div>
-        <span id="lang-badge" class="lang-badge"></span>
+
+        <div class="risk-meta">
+          <div class="risk-badges-row">
+            <span id="risk-verdict" class="verdict-pill"></span>
+            <span id="lang-badge" class="lang-badge"></span>
+          </div>
+          <p id="summary-text" class="summary-text"></p>
+          <div class="export-actions">
+            <button type="button" id="copy-full-btn" class="btn-ghost">نسخ التقرير كاملاً</button>
+            <button type="button" id="export-md-btn" class="btn-ghost">تصدير Markdown (.md)</button>
+          </div>
+        </div>
       </div>
 
       <div class="block">
-        <h3>المخاطر والبنود الغامضة (Red Flags)</h3>
+        <div class="block-head">
+          <h3>المخاطر والبنود الغامضة (Red Flags)</h3>
+          <div id="severity-filters" class="filter-pills">
+            <button type="button" class="filter-pill active" data-filter="all">الكل (<span id="cnt-all">0</span>)</button>
+            <button type="button" class="filter-pill" data-filter="high">عالية (<span id="cnt-high">0</span>)</button>
+            <button type="button" class="filter-pill" data-filter="medium">متوسطة (<span id="cnt-medium">0</span>)</button>
+            <button type="button" class="filter-pill" data-filter="low">منخفضة (<span id="cnt-low">0</span>)</button>
+          </div>
+        </div>
         <div id="flags-list" class="flags-list"></div>
       </div>
 
-      <div class="block">
-        <div class="block-head">
-          <h3>أسئلة يجب طرحها قبل البدء</h3>
-          <button type="button" id="copy-questions-btn" class="btn-ghost">نسخ الأسئلة</button>
+      <div class="two-col-results">
+        <div class="block card-panel">
+          <div class="block-head">
+            <h3>أسئلة التفاوض المقترحة</h3>
+            <button type="button" id="copy-questions-btn" class="btn-ghost">نسخ المحدد</button>
+          </div>
+          <p class="mini-hint">حدّد الأسئلة التي تريد إرسالها للعميل ثم اضغط نسخ.</p>
+          <ul id="questions-list" class="questions-check-list"></ul>
         </div>
-        <ol id="questions-list" class="questions-list"></ol>
-      </div>
 
-      <div class="block">
-        <div class="block-head">
-          <h3>مسودة رد احترافية جاهزة</h3>
-          <button type="button" id="copy-reply-btn" class="btn-ghost">نسخ الرد</button>
+        <div class="block card-panel">
+          <div class="block-head">
+            <h3>مسودة الرد (قابلة للتعديل)</h3>
+            <button type="button" id="copy-reply-btn" class="btn-ghost">نسخ الرد</button>
+          </div>
+          <p class="mini-hint">عدّل السعر أو المدة مباشرة داخل المربع قبل النسخ.</p>
+          <textarea id="reply-draft" class="reply-textarea" rows="8"></textarea>
         </div>
-        <pre id="reply-draft" class="reply-draft"></pre>
       </div>
+    </section>
+
+    <!-- Local Session History -->
+    <section id="history-section" class="history-section" hidden>
+      <div class="block-head">
+        <h3>آخر الفحوصات المحفوظة محلياً</h3>
+        <button type="button" id="clear-history-btn" class="btn-ghost">مسح السجل</button>
+      </div>
+      <div id="history-list" class="history-list"></div>
     </section>
   </div>
 

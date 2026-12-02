@@ -10,7 +10,6 @@ from app.analyzer import (
     AnalyzerConfigError,
     AnalyzerUpstreamError,
     analyze_contract,
-    fetch_openrouter_free_models,
 )
 from app.rate_limit import SlidingWindowRateLimiter, extract_client_ip
 from app.schemas import AnalysisReport, AnalyzeRequest
@@ -32,7 +31,7 @@ rate_limiter = SlidingWindowRateLimiter(max_requests=rate_limit_rpm, window_seco
 enable_docs = os.getenv("ENABLE_DOCS", "false").lower() == "true"
 app = FastAPI(
     title="ScopeGuard",
-    version="0.5.0",
+    version="0.6.0",
     docs_url="/docs" if enable_docs else None,
     redoc_url="/redoc" if enable_docs else None,
     openapi_url="/openapi.json" if enable_docs else None,
@@ -102,11 +101,15 @@ def health_check():
     return {"status": "ok"}
 
 
-@app.get("/api/openrouter-models")
-async def list_openrouter_free_models():
-    """Return active zero-cost OpenRouter :free models."""
-    models = await fetch_openrouter_free_models()
-    return {"models": models}
+@app.get("/api/config")
+def public_config():
+    """Expose only boolean availability of server-side keys (never secret values)."""
+    return {
+        "server_keys": {
+            "groq": bool(os.getenv("GROQ_API_KEY", "").strip()),
+            "gemini": bool(os.getenv("GEMINI_API_KEY", "").strip()),
+        }
+    }
 
 
 @app.post("/api/analyze", response_model=AnalysisReport)
@@ -116,7 +119,7 @@ async def analyze_endpoint(
     response: Response,
     x_api_key: str | None = Header(default=None, alias="X-Api-Key"),
 ):
-    """Analyze untrusted contract/offer text using Gemini, Groq, or OpenRouter (BYOK or server env)."""
+    """Analyze untrusted contract/offer text using Groq or Gemini (BYOK or server env)."""
     client_ip = extract_client_ip(request)
     allowed, remaining, retry_after = rate_limiter.check(client_ip)
     if not allowed:

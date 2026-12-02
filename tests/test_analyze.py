@@ -2,7 +2,7 @@ import json
 import httpx
 from fastapi.testclient import TestClient
 
-from app.analyzer import build_gemini_payload, build_openai_compat_payload
+from app.analyzer import build_gemini_payload, build_groq_payload
 from app.main import app, rate_limiter
 
 client = TestClient(app)
@@ -16,6 +16,15 @@ VALID_SAMPLE = (
 def setup_function():
     rate_limiter.reset()
     rate_limiter.max_requests = 10
+
+
+def test_public_config_exposes_only_booleans(monkeypatch):
+    monkeypatch.setenv("GROQ_API_KEY", "gsk_secret_should_not_leak")
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    res = client.get("/api/config")
+    assert res.status_code == 200
+    assert res.json() == {"server_keys": {"groq": True, "gemini": False}}
+    assert "gsk_secret_should_not_leak" not in res.text
 
 
 def test_validation_rejects_short_text():
@@ -35,6 +44,11 @@ def test_validation_rejects_oversized_text():
 
 def test_validation_forbids_extra_fields():
     res = client.post("/api/analyze", json={"text": VALID_SAMPLE, "admin": True})
+    assert res.status_code == 422
+
+
+def test_validation_rejects_invalid_provider():
+    res = client.post("/api/analyze", json={"text": VALID_SAMPLE, "provider": "openrouter"})
     assert res.status_code == 422
 
 
@@ -76,7 +90,7 @@ def test_prompt_injection_all_xml_variants_escaped():
     )
     for payload in (
         build_gemini_payload(malicious, "freelancer"),
-        build_openai_compat_payload(malicious, "freelancer", "openai/gpt-oss-120b"),
+        build_groq_payload(malicious, "freelancer", "openai/gpt-oss-120b"),
     ):
         user_msg = (
             payload["contents"][0]["parts"][0]["text"]
@@ -186,71 +200,6 @@ def test_groq_provider_parses_json_and_forwards_byok(monkeypatch):
     assert res.json()["detected_language"] == "ar"
 
 
-def test_openrouter_provider_parses_fenced_json(monkeypatch):
-    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
-    captured = {}
-
-    mock_report = {
-        "detected_language": "en",
-        "summary": "Scope creep risk detected.",
-        "red_flags": [],
-        "clarifying_questions": ["What is the exact milestone list?"],
-        "reply_draft": "Happy to help once milestones are defined.",
-    }
-
-    class MockResponse:
-        status_code = 200
-
-        def json(self):
-            fenced = f"```json\n{json.dumps(mock_report)}\n```"
-            return {"choices": [{"message": {"content": fenced}}]}
-
-    async def fake_post(self, url, headers=None, json=None):
-        captured["url"] = url
-        captured["auth"] = (headers or {}).get("Authorization")
-        captured["model"] = (json or {}).get("model")
-        return MockResponse()
-
-    monkeypatch.setattr(httpx.AsyncClient, "post", fake_post)
-
-    res = client.post(
-        "/api/analyze",
-        json={
-            "text": VALID_SAMPLE,
-            "provider": "openrouter",
-            "model": "google/gemma-4-31b-it:free",
-        },
-        headers={"X-Api-Key": "sk-or-v1-test"},
-    )
-    assert res.status_code == 200
-    assert "openrouter.ai" in captured["url"]
-    assert captured["auth"] == "Bearer sk-or-v1-test"
-    assert captured["model"] == "google/gemma-4-31b-it:free"
-
-
-def test_list_openrouter_models_endpoint(monkeypatch):
-    async def fake_get(self, url):
-        class Resp:
-            status_code = 200
-
-            def json(self):
-                return {
-                    "data": [
-                        {"id": "google/gemma-4-31b-it:free", "name": "Gemma 4 31B (Free)"},
-                        {"id": "openai/gpt-4o", "name": "GPT-4o"},
-                    ]
-                }
-
-        return Resp()
-
-    monkeypatch.setattr(httpx.AsyncClient, "get", fake_get)
-    res = client.get("/api/openrouter-models")
-    assert res.status_code == 200
-    ids = [m["id"] for m in res.json()["models"]]
-    assert "google/gemma-4-31b-it:free" in ids
-    assert "openai/gpt-4o" not in ids
-
-
 def test_docs_disabled_by_default():
     assert client.get("/docs").status_code == 404
     assert client.get("/openapi.json").status_code == 404
@@ -264,7 +213,7 @@ def test_upstream_failure_returns_sanitized_502(monkeypatch):
 
     monkeypatch.setattr(httpx.AsyncClient, "post", fake_post_error)
 
-    res = client.post("/api/analyze", json={"text": VALID_SAMPLE})
+    res = client.post("/api/analyze", json={"text": VALID_SAMPLE, "provider": "gemini"})
     assert res.status_code == 502
     assert "connection dropped" not in res.text
 
@@ -295,7 +244,7 @@ def test_rate_limiter_prevents_xff_leftmost_spoofing(monkeypatch):
     assert (
         client.post(
             "/api/analyze",
-            json={"text": VALID_SAMPLE},
+            json={"text": VALID_SAMPLE, "provider": "gemini"},
             headers={"X-Forwarded-For": "spoof-1, 1.2.3.4"},
         ).status_code
         == 200
@@ -303,14 +252,14 @@ def test_rate_limiter_prevents_xff_leftmost_spoofing(monkeypatch):
     assert (
         client.post(
             "/api/analyze",
-            json={"text": VALID_SAMPLE},
+            json={"text": VALID_SAMPLE, "provider": "gemini"},
             headers={"X-Forwarded-For": "9.9.9.9, 1.2.3.4"},
         ).status_code
         == 200
     )
     blocked = client.post(
         "/api/analyze",
-        json={"text": VALID_SAMPLE},
+        json={"text": VALID_SAMPLE, "provider": "gemini"},
         headers={"X-Forwarded-For": "8.8.8.8, 1.2.3.4"},
     )
     assert blocked.status_code == 429
@@ -319,7 +268,7 @@ def test_rate_limiter_prevents_xff_leftmost_spoofing(monkeypatch):
     assert (
         client.post(
             "/api/analyze",
-            json={"text": VALID_SAMPLE},
+            json={"text": VALID_SAMPLE, "provider": "gemini"},
             headers={"X-Forwarded-For": "5.6.7.8"},
         ).status_code
         == 200
