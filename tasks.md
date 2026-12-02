@@ -7,10 +7,10 @@
 - Verification: `pytest` test for `/health` passes; local server starts cleanly.
 
 ## Milestone 2: Core Backend Logic, Validation, Rate Limit & Gemini Integration
-- [ ] Task 2.1: Define Pydantic schemas (`app/schemas.py`) for request (`text`: 30..6000 chars, optional `role`) and structured response (`red_flags`, `clarifying_questions`, `reply_draft`, `detected_language`).
-- [ ] Task 2.2: Implement In-Memory Sliding Window Rate Limiter (`app/rate_limit.py`) supporting `X-Forwarded-For` and returning `429` with `Retry-After`.
-- [ ] Task 2.3: Implement Gemini analyzer service (`app/analyzer.py`) with `<untrusted_contract>` XML isolation, Arabic/English auto-reply support, and strict structured JSON output.
-- [ ] Task 2.4: Wire `POST /api/analyze` in `app/main.py` with clean error handling (never leaking internal exceptions or keys).
+- [x] Task 2.1: Define Pydantic schemas (`app/schemas.py`) for request (`text`: 30..6000 chars, optional `role`) and structured response (`red_flags`, `clarifying_questions`, `reply_draft`, `detected_language`).
+- [x] Task 2.2: Implement In-Memory Sliding Window Rate Limiter (`app/rate_limit.py`) supporting `X-Forwarded-For` and returning `429` with `Retry-After`.
+- [x] Task 2.3: Implement Gemini analyzer service (`app/analyzer.py`) with `<untrusted_contract>` XML isolation, Arabic/English auto-reply support, and strict structured JSON output.
+- [x] Task 2.4: Wire `POST /api/analyze` in `app/main.py` with clean error handling (never leaking internal exceptions or keys).
 - Verification: `pytest` covers validation (422), rate limiting (429), mocked Gemini success (200), and upstream failure handling (502).
 
 ## Milestone 3: Clean Minimal Frontend & End-to-End Verification
