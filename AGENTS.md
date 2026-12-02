@@ -6,7 +6,7 @@ ScopeGuard is a single-feature MVP web app (HTML/JS + Python FastAPI) that analy
 ## Tech Stack
 - Backend: Python 3.11+, FastAPI, Uvicorn, Pydantic v2, `google-genai` (or `httpx`)
 - Frontend: Static HTML/CSS/Vanilla JS served by FastAPI (`static/`)
-- Deployment: Render (`uvicorn app.main:app --host 0.0.0.0 --port $PORT`)
+- Deployment: Vercel (`app.main:app` via `pyproject.toml` and `vercel.json`)
 
 ## Key Commands
 - Run dev server: `uvicorn app.main:app --reload --port 8000`

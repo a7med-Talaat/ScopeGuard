@@ -15,8 +15,9 @@ venv/
 .mypy_cache/
 .ruff_cache/
 
-# Logs & OS
+# Logs & OS & Deploy
 *.log
 .DS_Store
 Thumbs.db
 .worktrees/
+.vercel/

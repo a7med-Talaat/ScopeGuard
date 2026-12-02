@@ -18,7 +18,7 @@
 - [x] Task 3.2: Add one-click Copy button for the reply draft and clarifying questions.
 - Verification: Manual test in browser + check DevTools Console & Network.
 
-## Milestone 4: Security Audit, GitHub Push, Render Deploy & Monitoring
+## Milestone 4: Security Audit, GitHub Push, Vercel Deploy & Monitoring
 - [x] Task 4.1: Run Security Audit review (check XSS, Prompt Injection, Rate Limit bypass, Secret exposure, Input limits) and fix any findings.
-- [ ] Task 4.2: Push clean repo to GitHub (`git status` free of `.env`), deploy on Render, and configure `GEMINI_API_KEY`.
-- [ ] Task 4.3: Manually test live Render URL + connect UptimeRobot / Better Stack to `/health` with Telegram/Discord/Email alert.
+- [ ] Task 4.2: Push clean repo to GitHub (`git status` free of `.env`), deploy on Vercel, and configure optional env vars.
+- [ ] Task 4.3: Manually test live Vercel URL + connect UptimeRobot / Better Stack to `/health` with Telegram/Discord/Email alert.
