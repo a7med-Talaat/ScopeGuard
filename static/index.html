@@ -3,12 +3,87 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ScopeGuard</title>
+  <title>ScopeGuard — فاحص مخاطر العروض والعقود</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body>
-  <main>
-    <h1>ScopeGuard</h1>
-    <p>Loading analyzer...</p>
-  </main>
+  <div class="container">
+    <header class="header">
+      <div class="brand-row">
+        <span class="brand-mark">SG</span>
+        <h1>ScopeGuard</h1>
+      </div>
+      <p class="subtitle">حلّل أي عرض شغل أو عقد عمل (عربي أو إنجليزي) لاكتشاف البنود الغامضة والمخاطر قبل الموافقة.</p>
+    </header>
+
+    <section class="composer">
+      <div class="toolbar">
+        <div class="field-inline">
+          <label for="role-select">صفتك في الاتفاق:</label>
+          <select id="role-select">
+            <option value="freelancer">مستقل (Freelancer)</option>
+            <option value="agency">فريق / شركة (Agency)</option>
+            <option value="employee">متقدم لوظيفة (Employee)</option>
+          </select>
+        </div>
+
+        <div class="sample-actions">
+          <span class="muted-label">جرّب مثالاً:</span>
+          <button type="button" class="btn-ghost" id="sample-ar">عرض عربي</button>
+          <button type="button" class="btn-ghost" id="sample-en">English Offer</button>
+        </div>
+      </div>
+
+      <textarea
+        id="contract-input"
+        rows="8"
+        maxlength="6000"
+        placeholder="الصق نص عرض الشغل أو العقد هنا (على الأقل 30 حرفاً، بحد أقصى 6000 حرف)..."
+      ></textarea>
+
+      <div class="composer-footer">
+        <span id="char-counter" class="char-counter">0 / 6000 حرف</span>
+        <button type="button" id="analyze-btn" class="btn-primary">تحليل المخاطر</button>
+      </div>
+    </section>
+
+    <div id="error-banner" class="error-banner" hidden role="alert"></div>
+
+    <section id="results-section" class="results" hidden>
+      <div class="result-header">
+        <div>
+          <h2>تقرير الفحص</h2>
+          <p id="summary-text" class="summary-text"></p>
+        </div>
+        <span id="lang-badge" class="lang-badge"></span>
+      </div>
+
+      <div class="block">
+        <h3>المخاطر والبنود الغامضة (Red Flags)</h3>
+        <div id="flags-list" class="flags-list"></div>
+      </div>
+
+      <div class="block">
+        <div class="block-head">
+          <h3>أسئلة يجب طرحها قبل البدء</h3>
+          <button type="button" id="copy-questions-btn" class="btn-ghost">نسخ الأسئلة</button>
+        </div>
+        <ol id="questions-list" class="questions-list"></ol>
+      </div>
+
+      <div class="block">
+        <div class="block-head">
+          <h3>مسودة رد احترافية جاهزة</h3>
+          <button type="button" id="copy-reply-btn" class="btn-ghost">نسخ الرد</button>
+        </div>
+        <pre id="reply-draft" class="reply-draft"></pre>
+      </div>
+    </section>
+  </div>
+
+  <script src="/static/app.js"></script>
 </body>
 </html>

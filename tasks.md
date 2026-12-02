@@ -14,8 +14,8 @@
 - Verification: `pytest` covers validation (422), rate limiting (429), mocked Gemini success (200), and upstream failure handling (502).
 
 ## Milestone 3: Clean Minimal Frontend & End-to-End Verification
-- [ ] Task 3.1: Build minimal clean RTL/LTR-aware UI (`static/index.html`, `static/styles.css`, `static/app.js`) with sample contract presets (Arabic & English), loading state, error banner, and safe `textContent` rendering.
-- [ ] Task 3.2: Add one-click Copy button for the reply draft and clarifying questions.
+- [x] Task 3.1: Build minimal clean RTL/LTR-aware UI (`static/index.html`, `static/styles.css`, `static/app.js`) with sample contract presets (Arabic & English), loading state, error banner, and safe `textContent` rendering.
+- [x] Task 3.2: Add one-click Copy button for the reply draft and clarifying questions.
 - Verification: Manual test in browser + check DevTools Console & Network.
 
 ## Milestone 4: Security Audit, GitHub Push, Render Deploy & Monitoring
