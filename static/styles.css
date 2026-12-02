@@ -337,6 +337,52 @@ textarea:focus {
   margin-top: 12px;
 }
 
+.signals-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-radius: 7px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+
+.signals-title {
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.signals-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.signal-pill {
+  font-size: 0.74rem;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 5px;
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  background: var(--bg);
+}
+
+.signal-pill.ok {
+  color: var(--low);
+  border-color: rgba(16, 185, 129, 0.3);
+  background: var(--low-bg);
+}
+
+.signal-pill.missing {
+  color: var(--medium);
+  border-color: rgba(245, 158, 11, 0.25);
+  background: var(--medium-bg);
+}
+
 .counter-wrap {
   flex: 1;
   max-width: 280px;
@@ -515,6 +561,71 @@ textarea:focus {
   color: var(--low);
   background: var(--low-bg);
   border: 1px solid rgba(16, 185, 129, 0.3);
+}
+
+.delta-pill {
+  font-family: var(--font-mono);
+  font-size: 0.73rem;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  color: var(--text-secondary);
+}
+
+.delta-pill.better {
+  color: var(--low);
+  border-color: rgba(16, 185, 129, 0.35);
+  background: var(--low-bg);
+}
+
+.delta-pill.worse {
+  color: var(--high);
+  border-color: rgba(244, 63, 94, 0.35);
+  background: var(--high-bg);
+}
+
+.highlighted-contract {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 12px 14px;
+  font-size: 0.9rem;
+  line-height: 1.85;
+  color: var(--text-secondary);
+  white-space: pre-wrap;
+}
+
+.hl-high {
+  background: rgba(244, 63, 94, 0.22);
+  color: var(--text);
+  border-bottom: 2px solid var(--high);
+  padding: 1px 3px;
+  border-radius: 3px;
+}
+
+.hl-medium {
+  background: rgba(245, 158, 11, 0.2);
+  color: var(--text);
+  border-bottom: 2px solid var(--medium);
+  padding: 1px 3px;
+  border-radius: 3px;
+}
+
+.hl-low {
+  background: rgba(16, 185, 129, 0.18);
+  color: var(--text);
+  border-bottom: 2px solid var(--low);
+  padding: 1px 3px;
+  border-radius: 3px;
+}
+
+.clause-inserters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
 }
 
 .lang-badge {
@@ -770,5 +881,32 @@ textarea:focus {
   }
   .counter-wrap {
     max-width: none;
+  }
+}
+
+@media print {
+  body {
+    background: #ffffff;
+    color: #09090b;
+  }
+  .bg-grid,
+  .no-print {
+    display: none !important;
+  }
+  .container {
+    max-width: 100%;
+    padding: 0;
+  }
+  .risk-hero,
+  .flag-card,
+  .card-panel,
+  .highlighted-contract {
+    border-color: #d4d4d8;
+    background: #ffffff;
+    break-inside: avoid;
+  }
+  .reply-textarea {
+    border: 1px solid #d4d4d8;
+    color: #09090b;
   }
 }

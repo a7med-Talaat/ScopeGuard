@@ -19,6 +19,7 @@
   const roleSelect = document.getElementById("role-select");
   const counterEl = document.getElementById("char-counter");
   const lengthFill = document.getElementById("length-fill");
+  const signalsList = document.getElementById("signals-list");
   const analyzeBtn = document.getElementById("analyze-btn");
   const analyzeBtnLabel = document.getElementById("analyze-btn-label");
   const errorBanner = document.getElementById("error-banner");
@@ -26,8 +27,12 @@
   const gaugeArc = document.getElementById("gauge-arc");
   const riskScoreNum = document.getElementById("risk-score-num");
   const riskVerdict = document.getElementById("risk-verdict");
+  const riskDelta = document.getElementById("risk-delta");
   const summaryText = document.getElementById("summary-text");
   const langBadge = document.getElementById("lang-badge");
+  const highlightBlock = document.getElementById("highlight-block");
+  const highlightedContract = document.getElementById("highlighted-contract");
+  const toggleHighlightBtn = document.getElementById("toggle-highlight-btn");
   const flagsList = document.getElementById("flags-list");
   const questionsList = document.getElementById("questions-list");
   const replyDraft = document.getElementById("reply-draft");
@@ -35,6 +40,7 @@
   const copyReplyBtn = document.getElementById("copy-reply-btn");
   const copyFullBtn = document.getElementById("copy-full-btn");
   const exportMdBtn = document.getElementById("export-md-btn");
+  const printPdfBtn = document.getElementById("print-pdf-btn");
   const historySection = document.getElementById("history-section");
   const historyList = document.getElementById("history-list");
   const clearHistoryBtn = document.getElementById("clear-history-btn");
@@ -67,6 +73,44 @@
     },
   };
 
+  const PROTECTION_SIGNALS = [
+    {
+      label: "دفعة مقدمة",
+      pattern: /(upfront|deposit|advance|milestone\s*payment|دفعة\s*مقدمة|مقدم|عربون|على\s*مراحل)/i,
+    },
+    {
+      label: "سقف تعديلات محدد",
+      pattern: /(\b[1-5]\s*revisions?\b|\brounds?\s*of\s*revisions?\b|جول(ة|تين|ات)\s*تعديل|عدد\s*محدد\s*من\s*التعديلات)/i,
+    },
+    {
+      label: "جدول تسليم واضح",
+      pattern: /(milestone|deliverables|deadline|timeline|schedule|جدول\s*زمني|مواعيد\s*التسليم|مراحل\s*التنفيذ)/i,
+    },
+    {
+      label: "بند حقوق الملكية",
+      pattern: /(intellectual\s*property|\bIP\b|ownership|copyright|ملكية\s*فكرية|ملكية\s*الكود|حقوق\s*الملكية)/i,
+    },
+    {
+      label: "تسعير الإضافات",
+      pattern: /(out\s*of\s*scope|change\s*request|additional\s*fee|extra\s*charge|خارج\s*النطاق|بتكلفة\s*إضافية|أجر\s*إضافي)/i,
+    },
+  ];
+
+  const CLAUSE_SNIPPETS = {
+    ar: {
+      deposit: "- يُشترط دفع 50% كدفعة مقدمة قبل البدء، و50% عند التسليم النهائي المتفق عليه.",
+      revisions: "- يشمل الاتفاق جولتي تعديل فقط ضمن النطاق المتفق عليه، وأي تعديلات إضافية تُسعّر بشكل مستقل.",
+      scope: "- أي ميزات أو تكاملات إضافية خارج الوصف المعتمد تخضع لتسعير وزمن تنفيذ إضافيين بموافقة الطرفين.",
+      notrial: "- لا يتم تنفيذ أي نماذج أو مهام تجريبية مجانية؛ يمكن مراجعة أعمال سابقة (Portfolio) بدلاً من ذلك.",
+    },
+    en: {
+      deposit: "- Payment terms: 50% upfront deposit before kickoff and 50% upon agreed milestone delivery.",
+      revisions: "- Revisions: Includes up to 2 rounds of revisions within the agreed scope; extra rounds are billed separately.",
+      scope: "- Out-of-scope additions: Any features outside the signed scope require a separate quote and timeline adjustment.",
+      notrial: "- No unpaid sample work; happy to share relevant past portfolio samples and live demos instead.",
+    },
+  };
+
   const SAMPLES = {
     ar:
       "مطلوب مطور ويب لبناء متجر إلكتروني كامل مع لوحة تحكم وتطبيق متجاوب خلال 10 أيام بميزانية 300 دولار. " +
@@ -84,6 +128,7 @@
   let currentProvider = "groq";
   let serverKeys = { groq: false, gemini: false };
   let currentReport = null;
+  let lastAnalyzedText = "";
   let activeFilter = "all";
 
   function applyTheme(theme) {
@@ -137,6 +182,23 @@
     }
   }
 
+  function updateProtectionSignals(text) {
+    const hasEnough = text.length >= 20;
+    signalsList.replaceChildren();
+    PROTECTION_SIGNALS.forEach((sig) => {
+      const pill = document.createElement("span");
+      pill.className = "signal-pill";
+      if (hasEnough) {
+        const found = sig.pattern.test(text);
+        pill.classList.add(found ? "ok" : "missing");
+        pill.textContent = `${sig.label}: ${found ? "مذكور" : "غير ظاهر"}`;
+      } else {
+        pill.textContent = sig.label;
+      }
+      signalsList.appendChild(pill);
+    });
+  }
+
   function updateCounter() {
     const trimmed = inputEl.value.trim();
     const len = trimmed.length;
@@ -145,6 +207,7 @@
     const pct = Math.min(100, Math.round((len / 6000) * 100));
     lengthFill.style.width = `${pct}%`;
     lengthFill.style.background = len >= 30 ? "var(--accent)" : "var(--text-muted)";
+    updateProtectionSignals(trimmed);
   }
 
   function showError(msg) {
@@ -202,6 +265,78 @@
     }
   }
 
+  function renderDeltaBadge(score, isFreshScan) {
+    const prev = getHistory()[0];
+    if (!isFreshScan || !prev) {
+      riskDelta.hidden = true;
+      return;
+    }
+    const diff = score - prev.score;
+    if (diff === 0) {
+      riskDelta.hidden = true;
+      return;
+    }
+    riskDelta.hidden = false;
+    riskDelta.className = "delta-pill " + (diff < 0 ? "better" : "worse");
+    riskDelta.textContent =
+      diff < 0 ? `${diff} نقطة (تحسّن عن الفحص السابق)` : `+${diff} نقطة عن الفحص السابق`;
+  }
+
+  function renderHighlightedContract(sourceText, flags) {
+    highlightedContract.replaceChildren();
+    if (!sourceText || !flags || flags.length === 0) {
+      highlightBlock.hidden = true;
+      return;
+    }
+
+    const lower = sourceText.toLowerCase();
+    const spans = [];
+    flags.forEach((flag) => {
+      const needle = (flag.clause_excerpt || "").trim();
+      if (needle.length < 4) return;
+      const idx = lower.indexOf(needle.toLowerCase());
+      if (idx !== -1) {
+        spans.push({ start: idx, end: idx + needle.length, severity: flag.severity, title: flag.title });
+      }
+    });
+
+    if (spans.length === 0) {
+      highlightBlock.hidden = true;
+      return;
+    }
+
+    spans.sort((a, b) => a.start - b.start);
+    const merged = [];
+    spans.forEach((s) => {
+      const last = merged[merged.length - 1];
+      if (!last || s.start >= last.end) {
+        merged.push(s);
+      }
+    });
+
+    let cursor = 0;
+    merged.forEach((span) => {
+      if (span.start > cursor) {
+        highlightedContract.appendChild(document.createTextNode(sourceText.slice(cursor, span.start)));
+      }
+      const mark = document.createElement("mark");
+      mark.className = `hl-${span.severity}`;
+      mark.title = span.title;
+      mark.textContent = sourceText.slice(span.start, span.end);
+      highlightedContract.appendChild(mark);
+      cursor = span.end;
+    });
+
+    if (cursor < sourceText.length) {
+      highlightedContract.appendChild(document.createTextNode(sourceText.slice(cursor)));
+    }
+
+    highlightedContract.dir = currentReport?.detected_language === "en" ? "ltr" : "rtl";
+    highlightedContract.hidden = false;
+    toggleHighlightBtn.textContent = "إخفاء التمييز";
+    highlightBlock.hidden = false;
+  }
+
   function renderFilteredFlags() {
     if (!currentReport) return;
     const isEnglish = currentReport.detected_language === "en";
@@ -250,17 +385,20 @@
     });
   }
 
-  function renderReport(data, saveToHistory = true) {
+  function renderReport(data, saveToHistory = true, sourceText = "") {
     currentReport = data;
     const isEnglish = data.detected_language === "en";
     resultsSection.dir = isEnglish ? "ltr" : "rtl";
 
     const flags = data.red_flags || [];
     const score = computeRiskScore(flags);
+    renderDeltaBadge(score, saveToHistory);
     renderGauge(score, isEnglish);
 
     summaryText.textContent = data.summary;
     langBadge.textContent = `LANG: ${data.detected_language.toUpperCase()}`;
+
+    renderHighlightedContract(sourceText || lastAnalyzedText, flags);
 
     document.getElementById("cnt-all").textContent = String(flags.length);
     document.getElementById("cnt-high").textContent = String(flags.filter((f) => f.severity === "high").length);
@@ -295,7 +433,7 @@
     resultsSection.hidden = false;
 
     if (saveToHistory) {
-      pushHistory(score, data);
+      pushHistory(score, data, sourceText || lastAnalyzedText);
     }
   }
 
@@ -307,12 +445,13 @@
     }
   }
 
-  function pushHistory(score, report) {
+  function pushHistory(score, report, sourceText) {
     const items = getHistory();
     items.unshift({
       id: Date.now(),
       score,
       time: new Date().toLocaleTimeString("ar-EG", { hour: "2-digit", minute: "2-digit" }),
+      sourceText,
       report,
     });
     localStorage.setItem(HISTORY_KEY, JSON.stringify(items.slice(0, 5)));
@@ -347,11 +486,26 @@
 
       btn.append(top, sum);
       btn.addEventListener("click", () => {
-        renderReport(item.report, false);
+        if (item.sourceText) {
+          inputEl.value = item.sourceText;
+          lastAnalyzedText = item.sourceText;
+          updateCounter();
+        }
+        renderReport(item.report, false, item.sourceText || "");
         resultsSection.scrollIntoView({ behavior: "smooth" });
       });
       historyList.appendChild(btn);
     });
+  }
+
+  function getSelectedQuestions() {
+    const selected = [];
+    questionsList.querySelectorAll(".q-item").forEach((label) => {
+      const cb = label.querySelector("input");
+      const text = label.querySelector("span")?.textContent || "";
+      if (cb && cb.checked && text) selected.push(text);
+    });
+    return selected;
   }
 
   function buildMarkdownReport() {
@@ -376,16 +530,6 @@
     getSelectedQuestions().forEach((q, idx) => lines.push(`${idx + 1}. ${q}`));
     lines.push("", "## Reply Draft", replyDraft.value);
     return lines.join("\n");
-  }
-
-  function getSelectedQuestions() {
-    const selected = [];
-    questionsList.querySelectorAll(".q-item").forEach((label) => {
-      const cb = label.querySelector("input");
-      const text = label.querySelector("span")?.textContent || "";
-      if (cb && cb.checked && text) selected.push(text);
-    });
-    return selected;
   }
 
   async function handleAnalyze() {
@@ -429,7 +573,8 @@
         showError(msg);
         return;
       }
-      renderReport(body, true);
+      lastAnalyzedText = cleaned;
+      renderReport(body, true, cleaned);
     } catch {
       showError("تعذر الاتصال بالسيرفر. تأكد من تشغيل الخدمة.");
     } finally {
@@ -451,6 +596,25 @@
       document.querySelectorAll(".filter-pill").forEach((p) => p.classList.toggle("active", p === pill));
       renderFilteredFlags();
     });
+  });
+
+  document.querySelectorAll("[data-clause]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const key = btn.getAttribute("data-clause");
+      const lang = currentReport?.detected_language === "en" ? "en" : "ar";
+      const snippet = CLAUSE_SNIPPETS[lang]?.[key];
+      if (!snippet) return;
+      const cur = replyDraft.value.trim();
+      if (!cur.includes(snippet)) {
+        replyDraft.value = cur ? `${cur}\n${snippet}` : snippet;
+      }
+      replyDraft.focus();
+    });
+  });
+
+  toggleHighlightBtn.addEventListener("click", () => {
+    highlightedContract.hidden = !highlightedContract.hidden;
+    toggleHighlightBtn.textContent = highlightedContract.hidden ? "إظهار التمييز" : "إخفاء التمييز";
   });
 
   apiKeyInput.addEventListener("input", () => {
@@ -530,6 +694,10 @@
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
+  });
+
+  printPdfBtn.addEventListener("click", () => {
+    window.print();
   });
 
   clearHistoryBtn.addEventListener("click", () => {

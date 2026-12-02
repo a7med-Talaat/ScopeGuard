@@ -22,12 +22,11 @@
             <p class="subtitle">حلّل أي عرض شغل أو عقد عمل لاكتشاف المخاطر، وتجهيز أسئلة التفاوض، وصياغة الرد.</p>
           </div>
         </div>
-        <button type="button" id="theme-toggle" class="btn-icon" aria-label="تبديل المظهر"></button>
+        <button type="button" id="theme-toggle" class="btn-icon no-print" aria-label="تبديل المظهر"></button>
       </div>
     </header>
 
-    <section class="composer">
-      <!-- Provider Segmented Control + Model + Smart Key Box -->
+    <section class="composer no-print">
       <div class="provider-bar">
         <div class="segmented" role="tablist" aria-label="اختر المزود">
           <button type="button" class="seg-btn active" data-provider="groq" role="tab" aria-selected="true">
@@ -72,7 +71,6 @@
         <p id="provider-hint" class="provider-hint"></p>
       </div>
 
-      <!-- Sample Presets -->
       <div class="samples-row">
         <span class="muted-label">نماذج سريعة:</span>
         <button type="button" class="chip-btn" id="sample-ar">عرض عربي خطير</button>
@@ -88,6 +86,12 @@
         placeholder="الصق نص عرض الشغل أو العقد هنا (30 إلى 6000 حرف، يدعم العربية والإنجليزية)..."
       ></textarea>
 
+      <!-- Live Protection Signals Strip -->
+      <div class="signals-bar" aria-label="فحص سريع لبنود الحماية في النص">
+        <span class="signals-title">مؤشرات الحماية السريعة:</span>
+        <div id="signals-list" class="signals-list"></div>
+      </div>
+
       <div class="composer-footer">
         <div class="counter-wrap">
           <span id="char-counter" class="char-counter">0 / 6000 حرف • 0 كلمة</span>
@@ -99,7 +103,7 @@
       </div>
     </section>
 
-    <div id="error-banner" class="error-banner" hidden role="alert"></div>
+    <div id="error-banner" class="error-banner no-print" hidden role="alert"></div>
 
     <!-- Results Dashboard -->
     <section id="results-section" class="results" hidden>
@@ -118,20 +122,31 @@
         <div class="risk-meta">
           <div class="risk-badges-row">
             <span id="risk-verdict" class="verdict-pill"></span>
+            <span id="risk-delta" class="delta-pill" hidden></span>
             <span id="lang-badge" class="lang-badge"></span>
           </div>
           <p id="summary-text" class="summary-text"></p>
-          <div class="export-actions">
+          <div class="export-actions no-print">
             <button type="button" id="copy-full-btn" class="btn-ghost">نسخ التقرير كاملاً</button>
             <button type="button" id="export-md-btn" class="btn-ghost">تصدير Markdown (.md)</button>
+            <button type="button" id="print-pdf-btn" class="btn-ghost">طباعة / حفظ PDF</button>
           </div>
         </div>
+      </div>
+
+      <!-- Inline Highlighted Contract View -->
+      <div id="highlight-block" class="block card-panel" hidden>
+        <div class="block-head">
+          <h3>مواضع المخاطر داخل النص الأصلي</h3>
+          <button type="button" id="toggle-highlight-btn" class="btn-ghost no-print">إخفاء التمييز</button>
+        </div>
+        <div id="highlighted-contract" class="highlighted-contract"></div>
       </div>
 
       <div class="block">
         <div class="block-head">
           <h3>المخاطر والبنود الغامضة (Red Flags)</h3>
-          <div id="severity-filters" class="filter-pills">
+          <div id="severity-filters" class="filter-pills no-print">
             <button type="button" class="filter-pill active" data-filter="all">الكل (<span id="cnt-all">0</span>)</button>
             <button type="button" class="filter-pill" data-filter="high">عالية (<span id="cnt-high">0</span>)</button>
             <button type="button" class="filter-pill" data-filter="medium">متوسطة (<span id="cnt-medium">0</span>)</button>
@@ -145,25 +160,31 @@
         <div class="block card-panel">
           <div class="block-head">
             <h3>أسئلة التفاوض المقترحة</h3>
-            <button type="button" id="copy-questions-btn" class="btn-ghost">نسخ المحدد</button>
+            <button type="button" id="copy-questions-btn" class="btn-ghost no-print">نسخ المحدد</button>
           </div>
-          <p class="mini-hint">حدّد الأسئلة التي تريد إرسالها للعميل ثم اضغط نسخ.</p>
+          <p class="mini-hint no-print">حدّد الأسئلة التي تريد إرسالها للعميل ثم اضغط نسخ.</p>
           <ul id="questions-list" class="questions-check-list"></ul>
         </div>
 
         <div class="block card-panel">
           <div class="block-head">
             <h3>مسودة الرد (قابلة للتعديل)</h3>
-            <button type="button" id="copy-reply-btn" class="btn-ghost">نسخ الرد</button>
+            <button type="button" id="copy-reply-btn" class="btn-ghost no-print">نسخ الرد</button>
           </div>
-          <p class="mini-hint">عدّل السعر أو المدة مباشرة داخل المربع قبل النسخ.</p>
+          <div class="clause-inserters no-print">
+            <span class="mini-hint" style="margin-bottom:0">إدراج بند حماية سريع:</span>
+            <button type="button" class="chip-btn" data-clause="deposit">+ دفعة مقدمة 50%</button>
+            <button type="button" class="chip-btn" data-clause="revisions">+ حد التعديلات (جولتين)</button>
+            <button type="button" class="chip-btn" data-clause="scope">+ تسعير أي إضافات</button>
+            <button type="button" class="chip-btn" data-clause="notrial">+ إلغاء التجربة المجانية</button>
+          </div>
           <textarea id="reply-draft" class="reply-textarea" rows="8"></textarea>
         </div>
       </div>
     </section>
 
     <!-- Local Session History -->
-    <section id="history-section" class="history-section" hidden>
+    <section id="history-section" class="history-section no-print" hidden>
       <div class="block-head">
         <h3>آخر الفحوصات المحفوظة محلياً</h3>
         <button type="button" id="clear-history-btn" class="btn-ghost">مسح السجل</button>
