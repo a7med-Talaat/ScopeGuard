@@ -22,8 +22,9 @@
 
   const PROVIDER_MODELS = {
     groq: [
-      { id: "llama-3.3-70b-versatile", name: "Llama 3.3 70B Versatile (مجاني وموصى به)" },
-      { id: "llama-3.1-8b-instant", name: "Llama 3.1 8B Instant (فائق السرعة)" },
+      { id: "openai/gpt-oss-120b", name: "GPT-OSS 120B (مجاني وموصى به)" },
+      { id: "qwen/qwen3.8-27b", name: "Qwen 3.8 27B (ممتاز للعربي)" },
+      { id: "openai/gpt-oss-20b", name: "GPT-OSS 20B (فائق السرعة)" },
     ],
     gemini: [
       { id: "gemini-2.5-flash", name: "gemini-2.5-flash (سريع وموصى به)" },
@@ -40,7 +41,7 @@
     groq: {
       label: "Groq API Key:",
       placeholder: "gsk_... (مجاني من console.groq.com/keys)",
-      hint: "مفتاح Groq مجاني وسريع جداً لـ Llama 3.3. يُحفظ في sessionStorage للجلسة الحالية فقط ولا يُخزن على السيرفر.",
+      hint: "مفتاح Groq مجاني وسريع جداً. يُحفظ في sessionStorage للجلسة الحالية فقط ولا يُخزن على السيرفر.",
     },
     gemini: {
       label: "Gemini API Key:",

@@ -76,7 +76,7 @@ def test_prompt_injection_all_xml_variants_escaped():
     )
     for payload in (
         build_gemini_payload(malicious, "freelancer"),
-        build_openai_compat_payload(malicious, "freelancer", "llama-3.3-70b-versatile"),
+        build_openai_compat_payload(malicious, "freelancer", "openai/gpt-oss-120b"),
     ):
         user_msg = (
             payload["contents"][0]["parts"][0]["text"]
@@ -175,14 +175,14 @@ def test_groq_provider_parses_json_and_forwards_byok(monkeypatch):
         json={
             "text": VALID_SAMPLE,
             "provider": "groq",
-            "model": "llama-3.3-70b-versatile",
+            "model": "openai/gpt-oss-120b",
         },
         headers={"X-Api-Key": "gsk_test_key"},
     )
     assert res.status_code == 200
     assert "api.groq.com" in captured["url"]
     assert captured["auth"] == "Bearer gsk_test_key"
-    assert captured["model"] == "llama-3.3-70b-versatile"
+    assert captured["model"] == "openai/gpt-oss-120b"
     assert res.json()["detected_language"] == "ar"
 
 

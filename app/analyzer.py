@@ -271,7 +271,7 @@ async def analyze_contract(
         resolved_key = supplied_key or os.getenv("GROQ_API_KEY", "").strip()
         if not resolved_key:
             raise AnalyzerConfigError("Please provide your Groq API key (free at console.groq.com).")
-        resolved_model = (model or os.getenv("GROQ_MODEL", "")).strip() or "llama-3.3-70b-versatile"
+        resolved_model = (model or os.getenv("GROQ_MODEL", "")).strip() or "openai/gpt-oss-120b"
         return await _call_openai_compatible(
             provider_label="Groq",
             endpoint=GROQ_CHAT_URL,
