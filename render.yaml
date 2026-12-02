@@ -9,7 +9,13 @@ services:
     envVars:
       - key: GEMINI_API_KEY
         sync: false
+      - key: OPENCODE_API_KEY
+        sync: false
       - key: GEMINI_MODEL
         value: gemini-2.5-flash
+      - key: OPENCODE_MODEL
+        value: big-pickle
       - key: RATE_LIMIT_PER_MINUTE
         value: "10"
+      - key: TRUSTED_PROXY_HOPS
+        value: "1"

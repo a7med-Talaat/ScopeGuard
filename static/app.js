@@ -1,5 +1,12 @@
 (function () {
   const inputEl = document.getElementById("contract-input");
+  const providerSelect = document.getElementById("provider-select");
+  const modelSelect = document.getElementById("model-select");
+  const apiKeyInput = document.getElementById("api-key-input");
+  const apiKeyLabel = document.getElementById("api-key-label");
+  const providerHint = document.getElementById("provider-hint");
+  const toggleKeyVisBtn = document.getElementById("toggle-key-vis");
+  const clearKeyBtn = document.getElementById("clear-key-btn");
   const roleSelect = document.getElementById("role-select");
   const counterEl = document.getElementById("char-counter");
   const analyzeBtn = document.getElementById("analyze-btn");
@@ -13,6 +20,17 @@
   const copyQuestionsBtn = document.getElementById("copy-questions-btn");
   const copyReplyBtn = document.getElementById("copy-reply-btn");
 
+  const GEMINI_MODELS = [
+    { id: "gemini-2.5-flash", name: "gemini-2.5-flash (سريع وموصى به)" },
+    { id: "gemini-2.5-pro", name: "gemini-2.5-pro (تحليل أعمق)" },
+  ];
+
+  let opencodeModels = [
+    { id: "big-pickle", name: "Big Pickle (Free)" },
+    { id: "deepseek-v4.1-flash-free", name: "DeepSeek V4.1 Flash Free" },
+    { id: "mimo-v2.6-flash-free", name: "MiMo-V2.6-Flash Free" },
+  ];
+
   const SAMPLES = {
     ar:
       "مطلوب مطور ويب لبناء متجر إلكتروني كامل مع لوحة تحكم وتطبيق متجاوب خلال 10 أيام. " +
@@ -25,6 +43,55 @@
   };
 
   let lastQuestions = [];
+
+  function keyStorageName(provider) {
+    return `scopeguard_byok_${provider}`;
+  }
+
+  function populateModels() {
+    const provider = providerSelect.value;
+    const list = provider === "opencode" ? opencodeModels : GEMINI_MODELS;
+    modelSelect.replaceChildren();
+    list.forEach((m) => {
+      const opt = document.createElement("option");
+      opt.value = m.id;
+      opt.textContent = m.name;
+      modelSelect.appendChild(opt);
+    });
+  }
+
+  function syncProviderUI() {
+    const provider = providerSelect.value;
+    populateModels();
+    apiKeyInput.value = sessionStorage.getItem(keyStorageName(provider)) || "";
+    if (provider === "opencode") {
+      apiKeyLabel.textContent = "OpenCode Key (اختياري):";
+      apiKeyInput.placeholder = "اختياري — اتركه فارغاً لاستخدام الرصيد العام أو أضف مفتاح opencode.ai";
+      providerHint.textContent =
+        "ملاحظة: موديل beam-free أوقفته OpenCode رسمياً؛ القائمة تعرض الموديلات المجانية النشطة حالياً عبر OpenCode Zen.";
+    } else {
+      apiKeyLabel.textContent = "Gemini API Key:";
+      apiKeyInput.placeholder = "AIza... (من Google AI Studio)";
+      providerHint.textContent =
+        "مفتاحك يُحفظ في جلسة المتصفح فقط (sessionStorage) ويُرسل في Header الطلب دون تخزينه على السيرفر.";
+    }
+  }
+
+  async function loadOpenCodeModels() {
+    try {
+      const res = await fetch("/api/opencode-models");
+      if (!res.ok) return;
+      const body = await res.json();
+      if (Array.isArray(body.models) && body.models.length > 0) {
+        opencodeModels = body.models;
+        if (providerSelect.value === "opencode") {
+          populateModels();
+        }
+      }
+    } catch {
+      // Keep built-in fallback list
+    }
+  }
 
   function updateCounter() {
     const len = inputEl.value.trim().length;
@@ -124,16 +191,29 @@
       return;
     }
 
+    const provider = providerSelect.value;
+    const userKey = apiKeyInput.value.trim();
+    if (userKey) {
+      sessionStorage.setItem(keyStorageName(provider), userKey);
+    }
+
     analyzeBtn.disabled = true;
     analyzeBtn.textContent = "جاري التحليل...";
+
+    const headers = { "Content-Type": "application/json" };
+    if (userKey) {
+      headers["X-Api-Key"] = userKey;
+    }
 
     try {
       const res = await fetch("/api/analyze", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({
           text: cleaned,
           role: roleSelect.value,
+          provider,
+          model: modelSelect.value || null,
         }),
       });
 
@@ -153,6 +233,29 @@
       analyzeBtn.textContent = "تحليل المخاطر";
     }
   }
+
+  providerSelect.addEventListener("change", syncProviderUI);
+
+  apiKeyInput.addEventListener("input", () => {
+    const provider = providerSelect.value;
+    const val = apiKeyInput.value.trim();
+    if (val) {
+      sessionStorage.setItem(keyStorageName(provider), val);
+    } else {
+      sessionStorage.removeItem(keyStorageName(provider));
+    }
+  });
+
+  toggleKeyVisBtn.addEventListener("click", () => {
+    const hidden = apiKeyInput.type === "password";
+    apiKeyInput.type = hidden ? "text" : "password";
+    toggleKeyVisBtn.textContent = hidden ? "إخفاء" : "إظهار";
+  });
+
+  clearKeyBtn.addEventListener("click", () => {
+    apiKeyInput.value = "";
+    sessionStorage.removeItem(keyStorageName(providerSelect.value));
+  });
 
   document.getElementById("sample-ar").addEventListener("click", () => {
     inputEl.value = SAMPLES.ar;
@@ -181,5 +284,7 @@
     }
   });
 
+  syncProviderUI();
+  loadOpenCodeModels();
   updateCounter();
 })();

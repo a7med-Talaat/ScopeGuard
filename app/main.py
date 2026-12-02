@@ -1,11 +1,17 @@
 import os
 from pathlib import Path
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi import FastAPI, Header, HTTPException, Request, Response
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from app.analyzer import AnalyzerConfigError, AnalyzerUpstreamError, analyze_contract
+from app.analyzer import (
+    AnalyzerAuthError,
+    AnalyzerConfigError,
+    AnalyzerUpstreamError,
+    analyze_contract,
+    fetch_opencode_free_models,
+)
 from app.rate_limit import SlidingWindowRateLimiter, extract_client_ip
 from app.schemas import AnalysisReport, AnalyzeRequest
 
@@ -14,6 +20,7 @@ load_dotenv()
 BASE_DIR = Path(__file__).resolve().parent.parent
 STATIC_DIR = BASE_DIR / "static"
 MAX_BODY_BYTES = 32 * 1024  # 32 KB hard ceiling before JSON parsing
+MAX_API_KEY_LEN = 256
 
 try:
     rate_limit_rpm = max(1, min(1000, int(os.getenv("RATE_LIMIT_PER_MINUTE", "10"))))
@@ -25,7 +32,7 @@ rate_limiter = SlidingWindowRateLimiter(max_requests=rate_limit_rpm, window_seco
 enable_docs = os.getenv("ENABLE_DOCS", "false").lower() == "true"
 app = FastAPI(
     title="ScopeGuard",
-    version="0.3.0",
+    version="0.4.0",
     docs_url="/docs" if enable_docs else None,
     redoc_url="/redoc" if enable_docs else None,
     openapi_url="/openapi.json" if enable_docs else None,
@@ -42,6 +49,17 @@ CSP_POLICY = (
     "base-uri 'self'; "
     "form-action 'self'"
 )
+
+
+def _sanitize_user_api_key(raw_key: str | None) -> str | None:
+    if not raw_key:
+        return None
+    cleaned = raw_key.strip()
+    if not cleaned:
+        return None
+    if len(cleaned) > MAX_API_KEY_LEN or any(ord(ch) < 33 or ord(ch) > 126 for ch in cleaned):
+        raise HTTPException(status_code=400, detail="Invalid API key format.")
+    return cleaned
 
 
 @app.middleware("http")
@@ -84,9 +102,21 @@ def health_check():
     return {"status": "ok"}
 
 
+@app.get("/api/opencode-models")
+async def list_opencode_free_models():
+    """Return currently active zero-cost OpenCode Zen models."""
+    models = await fetch_opencode_free_models()
+    return {"models": models}
+
+
 @app.post("/api/analyze", response_model=AnalysisReport)
-async def analyze_endpoint(payload: AnalyzeRequest, request: Request, response: Response):
-    """Analyze untrusted contract/offer text with rate limiting and strict validation."""
+async def analyze_endpoint(
+    payload: AnalyzeRequest,
+    request: Request,
+    response: Response,
+    x_api_key: str | None = Header(default=None, alias="X-Api-Key"),
+):
+    """Analyze untrusted contract/offer text with rate limiting, BYOK, or OpenCode free models."""
     client_ip = extract_client_ip(request)
     allowed, remaining, retry_after = rate_limiter.check(client_ip)
     if not allowed:
@@ -99,18 +129,22 @@ async def analyze_endpoint(payload: AnalyzeRequest, request: Request, response: 
     response.headers["X-RateLimit-Remaining"] = str(remaining)
     response.headers["Cache-Control"] = "no-store"
 
+    clean_key = _sanitize_user_api_key(x_api_key)
+
     try:
-        return await analyze_contract(payload.text, payload.role)
-    except AnalyzerConfigError:
-        raise HTTPException(
-            status_code=503,
-            detail="Analysis service is temporarily unconfigured.",
+        return await analyze_contract(
+            contract_text=payload.text,
+            role=payload.role,
+            provider=payload.provider,
+            model=payload.model,
+            user_api_key=clean_key,
         )
-    except AnalyzerUpstreamError:
-        raise HTTPException(
-            status_code=502,
-            detail="Could not complete analysis right now. Please try again shortly.",
-        )
+    except AnalyzerConfigError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except AnalyzerAuthError as exc:
+        raise HTTPException(status_code=401, detail=str(exc))
+    except AnalyzerUpstreamError as exc:
+        raise HTTPException(status_code=502, detail=str(exc))
 
 
 @app.get("/")

@@ -20,6 +20,41 @@
     </header>
 
     <section class="composer">
+      <div class="provider-panel">
+        <div class="provider-row">
+          <div class="field-inline">
+            <label for="provider-select">المزود:</label>
+            <select id="provider-select">
+              <option value="gemini">Google Gemini (BYOK - مفتاحك الخاص)</option>
+              <option value="opencode">OpenCode Zen (موديلات مجانية)</option>
+            </select>
+          </div>
+
+          <div class="field-inline">
+            <label for="model-select">الموديل:</label>
+            <select id="model-select"></select>
+          </div>
+        </div>
+
+        <div id="api-key-row" class="api-key-row">
+          <div class="api-key-input-wrap">
+            <label id="api-key-label" for="api-key-input">Gemini API Key:</label>
+            <input
+              id="api-key-input"
+              type="password"
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="AIza..."
+            />
+            <button type="button" id="toggle-key-vis" class="btn-ghost">إظهار</button>
+            <button type="button" id="clear-key-btn" class="btn-ghost">مسح</button>
+          </div>
+          <p id="provider-hint" class="provider-hint">
+            مفتاحك يُحفظ في جلسة المتصفح فقط (sessionStorage) ولا يُخزن على السيرفر.
+          </p>
+        </div>
+      </div>
+
       <div class="toolbar">
         <div class="field-inline">
           <label for="role-select">صفتك في الاتفاق:</label>
