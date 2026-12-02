@@ -16,7 +16,7 @@ from app.schemas import AnalysisReport, AnalyzeRequest
 
 load_dotenv()
 
-BASE_DIR = Path(__file__).resolve().parent.parent
+BASE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR / "static"
 MAX_BODY_BYTES = 32 * 1024  # 32 KB hard ceiling before JSON parsing
 MAX_API_KEY_LEN = 256
@@ -156,4 +156,5 @@ def serve_index():
     return FileResponse(STATIC_DIR / "index.html")
 
 
-app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+if STATIC_DIR.exists():
+    app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
