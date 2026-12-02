@@ -19,6 +19,6 @@
 - Verification: Manual test in browser + check DevTools Console & Network.
 
 ## Milestone 4: Security Audit, GitHub Push, Render Deploy & Monitoring
-- [ ] Task 4.1: Run Security Audit review (check XSS, Prompt Injection, Rate Limit bypass, Secret exposure, Input limits) and fix any findings.
+- [x] Task 4.1: Run Security Audit review (check XSS, Prompt Injection, Rate Limit bypass, Secret exposure, Input limits) and fix any findings.
 - [ ] Task 4.2: Push clean repo to GitHub (`git status` free of `.env`), deploy on Render, and configure `GEMINI_API_KEY`.
 - [ ] Task 4.3: Manually test live Render URL + connect UptimeRobot / Better Stack to `/health` with Telegram/Discord/Email alert.

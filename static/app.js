@@ -139,7 +139,10 @@
 
       const body = await res.json().catch(() => ({}));
       if (!res.ok) {
-        showError(body.detail || "تعذر إتمام التحليل حالياً. حاول مرة أخرى.");
+        const msg = Array.isArray(body.detail)
+          ? "يرجى التحقق من صحة النص المدخل (بين 30 و 6000 حرف)."
+          : body.detail || "تعذر إتمام التحليل حالياً. حاول مرة أخرى.";
+        showError(msg);
         return;
       }
       renderReport(body);

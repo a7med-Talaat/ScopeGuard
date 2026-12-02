@@ -2,7 +2,7 @@ import os
 from pathlib import Path
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Request, Response
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.analyzer import AnalyzerConfigError, AnalyzerUpstreamError, analyze_contract
@@ -13,19 +13,68 @@ load_dotenv()
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 STATIC_DIR = BASE_DIR / "static"
+MAX_BODY_BYTES = 32 * 1024  # 32 KB hard ceiling before JSON parsing
 
-rate_limit_rpm = int(os.getenv("RATE_LIMIT_PER_MINUTE", "10"))
+try:
+    rate_limit_rpm = max(1, min(1000, int(os.getenv("RATE_LIMIT_PER_MINUTE", "10"))))
+except ValueError:
+    rate_limit_rpm = 10
+
 rate_limiter = SlidingWindowRateLimiter(max_requests=rate_limit_rpm, window_seconds=60)
 
-app = FastAPI(title="ScopeGuard", version="0.2.0")
+enable_docs = os.getenv("ENABLE_DOCS", "false").lower() == "true"
+app = FastAPI(
+    title="ScopeGuard",
+    version="0.3.0",
+    docs_url="/docs" if enable_docs else None,
+    redoc_url="/redoc" if enable_docs else None,
+    openapi_url="/openapi.json" if enable_docs else None,
+)
+
+CSP_POLICY = (
+    "default-src 'self'; "
+    "script-src 'self'; "
+    "style-src 'self' https://fonts.googleapis.com; "
+    "font-src 'self' https://fonts.gstatic.com; "
+    "connect-src 'self'; "
+    "img-src 'self'; "
+    "frame-ancestors 'none'; "
+    "base-uri 'self'; "
+    "form-action 'self'"
+)
 
 
 @app.middleware("http")
-async def add_security_headers(request: Request, call_next):
+async def enforce_body_limit_and_headers(request: Request, call_next):
+    if request.method in ("POST", "PUT", "PATCH"):
+        content_length = request.headers.get("content-length")
+        if content_length:
+            try:
+                if int(content_length) > MAX_BODY_BYTES:
+                    return JSONResponse(
+                        status_code=413,
+                        content={"detail": "Request payload is too large."},
+                    )
+            except ValueError:
+                return JSONResponse(
+                    status_code=400,
+                    content={"detail": "Invalid Content-Length header."},
+                )
+        body = await request.body()
+        if len(body) > MAX_BODY_BYTES:
+            return JSONResponse(
+                status_code=413,
+                content={"detail": "Request payload is too large."},
+            )
+
     response = await call_next(request)
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    response.headers["Permissions-Policy"] = "geolocation=(), microphone=(), camera=()"
+    response.headers["Content-Security-Policy"] = CSP_POLICY
+    if request.headers.get("x-forwarded-proto") == "https" or request.url.scheme == "https":
+        response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
     return response
 
 
@@ -48,6 +97,7 @@ async def analyze_endpoint(payload: AnalyzeRequest, request: Request, response: 
         )
 
     response.headers["X-RateLimit-Remaining"] = str(remaining)
+    response.headers["Cache-Control"] = "no-store"
 
     try:
         return await analyze_contract(payload.text, payload.role)
