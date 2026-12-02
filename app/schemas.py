@@ -3,7 +3,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 CONTROL_CHARS_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
-MODEL_ID_RE = re.compile(r"^[a-zA-Z0-9._:/-]{2,100}$")
+MODEL_ID_RE = re.compile(r"^[a-zA-Z0-9._:/-]{2,120}$")
 
 
 class AnalyzeRequest(BaseModel):
@@ -13,8 +13,8 @@ class AnalyzeRequest(BaseModel):
 
     text: str = Field(..., min_length=30, max_length=6000)
     role: Literal["freelancer", "agency", "employee"] = "freelancer"
-    provider: Literal["gemini", "opencode"] = "gemini"
-    model: str | None = Field(default=None, max_length=100)
+    provider: Literal["gemini", "groq", "openrouter"] = "gemini"
+    model: str | None = Field(default=None, max_length=120)
 
     @field_validator("text")
     @classmethod

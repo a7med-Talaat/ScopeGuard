@@ -20,16 +20,39 @@
   const copyQuestionsBtn = document.getElementById("copy-questions-btn");
   const copyReplyBtn = document.getElementById("copy-reply-btn");
 
-  const GEMINI_MODELS = [
-    { id: "gemini-2.5-flash", name: "gemini-2.5-flash (سريع وموصى به)" },
-    { id: "gemini-2.5-pro", name: "gemini-2.5-pro (تحليل أعمق)" },
-  ];
+  const PROVIDER_MODELS = {
+    groq: [
+      { id: "llama-3.3-70b-versatile", name: "Llama 3.3 70B Versatile (مجاني وموصى به)" },
+      { id: "llama-3.1-8b-instant", name: "Llama 3.1 8B Instant (فائق السرعة)" },
+    ],
+    gemini: [
+      { id: "gemini-2.5-flash", name: "gemini-2.5-flash (سريع وموصى به)" },
+      { id: "gemini-2.5-pro", name: "gemini-2.5-pro (تحليل أعمق)" },
+    ],
+    openrouter: [
+      { id: "google/gemma-4-31b-it:free", name: "Google Gemma 4 31B (Free)" },
+      { id: "google/gemma-4-26b-a4b-it:free", name: "Google Gemma 4 26B (Free)" },
+      { id: "nvidia/nemotron-3.5-lightning:free", name: "NVIDIA Nemotron 3.5 Lightning (Free)" },
+    ],
+  };
 
-  let opencodeModels = [
-    { id: "big-pickle", name: "Big Pickle (Free)" },
-    { id: "deepseek-v4.1-flash-free", name: "DeepSeek V4.1 Flash Free" },
-    { id: "mimo-v2.6-flash-free", name: "MiMo-V2.6-Flash Free" },
-  ];
+  const PROVIDER_META = {
+    groq: {
+      label: "Groq API Key:",
+      placeholder: "gsk_... (مجاني من console.groq.com/keys)",
+      hint: "مفتاح Groq مجاني وسريع جداً لـ Llama 3.3. يُحفظ في sessionStorage للجلسة الحالية فقط ولا يُخزن على السيرفر.",
+    },
+    gemini: {
+      label: "Gemini API Key:",
+      placeholder: "AIza... (مجاني من aistudio.google.com/apikey)",
+      hint: "مفتاح Gemini مجاني من Google AI Studio. يُحفظ في sessionStorage للجلسة الحالية فقط ولا يُخزن على السيرفر.",
+    },
+    openrouter: {
+      label: "OpenRouter API Key:",
+      placeholder: "sk-or-v1-... (مجاني من openrouter.ai/keys)",
+      hint: "يدعم عشرات الموديلات المجانية (:free) عبر openrouter.ai. يُحفظ في sessionStorage فقط ولا يُخزن على السيرفر.",
+    },
+  };
 
   const SAMPLES = {
     ar:
@@ -50,7 +73,7 @@
 
   function populateModels() {
     const provider = providerSelect.value;
-    const list = provider === "opencode" ? opencodeModels : GEMINI_MODELS;
+    const list = PROVIDER_MODELS[provider] || [];
     modelSelect.replaceChildren();
     list.forEach((m) => {
       const opt = document.createElement("option");
@@ -64,27 +87,20 @@
     const provider = providerSelect.value;
     populateModels();
     apiKeyInput.value = sessionStorage.getItem(keyStorageName(provider)) || "";
-    if (provider === "opencode") {
-      apiKeyLabel.textContent = "OpenCode Key (اختياري):";
-      apiKeyInput.placeholder = "اختياري — اتركه فارغاً لاستخدام الرصيد العام أو أضف مفتاح opencode.ai";
-      providerHint.textContent =
-        "ملاحظة: موديل beam-free أوقفته OpenCode رسمياً؛ القائمة تعرض الموديلات المجانية النشطة حالياً عبر OpenCode Zen.";
-    } else {
-      apiKeyLabel.textContent = "Gemini API Key:";
-      apiKeyInput.placeholder = "AIza... (من Google AI Studio)";
-      providerHint.textContent =
-        "مفتاحك يُحفظ في جلسة المتصفح فقط (sessionStorage) ويُرسل في Header الطلب دون تخزينه على السيرفر.";
-    }
+    const meta = PROVIDER_META[provider] || PROVIDER_META.gemini;
+    apiKeyLabel.textContent = meta.label;
+    apiKeyInput.placeholder = meta.placeholder;
+    providerHint.textContent = meta.hint;
   }
 
-  async function loadOpenCodeModels() {
+  async function loadOpenRouterModels() {
     try {
-      const res = await fetch("/api/opencode-models");
+      const res = await fetch("/api/openrouter-models");
       if (!res.ok) return;
       const body = await res.json();
       if (Array.isArray(body.models) && body.models.length > 0) {
-        opencodeModels = body.models;
-        if (providerSelect.value === "opencode") {
+        PROVIDER_MODELS.openrouter = body.models;
+        if (providerSelect.value === "openrouter") {
           populateModels();
         }
       }
@@ -285,6 +301,6 @@
   });
 
   syncProviderUI();
-  loadOpenCodeModels();
+  loadOpenRouterModels();
   updateCounter();
 })();

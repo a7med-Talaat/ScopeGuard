@@ -2,7 +2,7 @@ import json
 import httpx
 from fastapi.testclient import TestClient
 
-from app.analyzer import build_gemini_payload, build_opencode_payload
+from app.analyzer import build_gemini_payload, build_openai_compat_payload
 from app.main import app, rate_limiter
 
 client = TestClient(app)
@@ -51,9 +51,13 @@ def test_payload_over_32kb_rejected_with_413():
 
 def test_missing_api_key_returns_400_without_leaking_env(monkeypatch):
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
-    res = client.post("/api/analyze", json={"text": VALID_SAMPLE, "provider": "gemini"})
-    assert res.status_code == 400
-    assert "GEMINI_API_KEY" not in res.text
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    res_gem = client.post("/api/analyze", json={"text": VALID_SAMPLE, "provider": "gemini"})
+    res_groq = client.post("/api/analyze", json={"text": VALID_SAMPLE, "provider": "groq"})
+    assert res_gem.status_code == 400
+    assert res_groq.status_code == 400
+    assert "GEMINI_API_KEY" not in res_gem.text
+    assert "GROQ_API_KEY" not in res_groq.text
 
 
 def test_invalid_header_api_key_rejected():
@@ -72,7 +76,7 @@ def test_prompt_injection_all_xml_variants_escaped():
     )
     for payload in (
         build_gemini_payload(malicious, "freelancer"),
-        build_opencode_payload(malicious, "freelancer", "big-pickle"),
+        build_openai_compat_payload(malicious, "freelancer", "llama-3.3-70b-versatile"),
     ):
         user_msg = (
             payload["contents"][0]["parts"][0]["text"]
@@ -133,8 +137,8 @@ def test_gemini_byok_header_works_without_server_env(monkeypatch):
     assert res.json()["detected_language"] == "en"
 
 
-def test_opencode_provider_parses_fenced_json(monkeypatch):
-    monkeypatch.delenv("OPENCODE_API_KEY", raising=False)
+def test_groq_provider_parses_json_and_forwards_byok(monkeypatch):
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
     captured = {}
 
     mock_report = {
@@ -156,7 +160,49 @@ def test_opencode_provider_parses_fenced_json(monkeypatch):
         status_code = 200
 
         def json(self):
-            fenced = f"```json\n{json.dumps(mock_report, ensure_ascii=False)}\n```"
+            return {"choices": [{"message": {"content": json.dumps(mock_report, ensure_ascii=False)}}]}
+
+    async def fake_post(self, url, headers=None, json=None):
+        captured["url"] = url
+        captured["auth"] = (headers or {}).get("Authorization")
+        captured["model"] = (json or {}).get("model")
+        return MockResponse()
+
+    monkeypatch.setattr(httpx.AsyncClient, "post", fake_post)
+
+    res = client.post(
+        "/api/analyze",
+        json={
+            "text": VALID_SAMPLE,
+            "provider": "groq",
+            "model": "llama-3.3-70b-versatile",
+        },
+        headers={"X-Api-Key": "gsk_test_key"},
+    )
+    assert res.status_code == 200
+    assert "api.groq.com" in captured["url"]
+    assert captured["auth"] == "Bearer gsk_test_key"
+    assert captured["model"] == "llama-3.3-70b-versatile"
+    assert res.json()["detected_language"] == "ar"
+
+
+def test_openrouter_provider_parses_fenced_json(monkeypatch):
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    captured = {}
+
+    mock_report = {
+        "detected_language": "en",
+        "summary": "Scope creep risk detected.",
+        "red_flags": [],
+        "clarifying_questions": ["What is the exact milestone list?"],
+        "reply_draft": "Happy to help once milestones are defined.",
+    }
+
+    class MockResponse:
+        status_code = 200
+
+        def json(self):
+            fenced = f"```json\n{json.dumps(mock_report)}\n```"
             return {"choices": [{"message": {"content": fenced}}]}
 
     async def fake_post(self, url, headers=None, json=None):
@@ -171,18 +217,18 @@ def test_opencode_provider_parses_fenced_json(monkeypatch):
         "/api/analyze",
         json={
             "text": VALID_SAMPLE,
-            "provider": "opencode",
-            "model": "big-pickle",
+            "provider": "openrouter",
+            "model": "google/gemma-4-31b-it:free",
         },
+        headers={"X-Api-Key": "sk-or-v1-test"},
     )
     assert res.status_code == 200
-    assert "opencode.ai" in captured["url"]
-    assert captured["auth"] == "Bearer public"
-    assert captured["model"] == "big-pickle"
-    assert res.json()["detected_language"] == "ar"
+    assert "openrouter.ai" in captured["url"]
+    assert captured["auth"] == "Bearer sk-or-v1-test"
+    assert captured["model"] == "google/gemma-4-31b-it:free"
 
 
-def test_list_opencode_models_endpoint(monkeypatch):
+def test_list_openrouter_models_endpoint(monkeypatch):
     async def fake_get(self, url):
         class Resp:
             status_code = 200
@@ -190,29 +236,19 @@ def test_list_opencode_models_endpoint(monkeypatch):
             def json(self):
                 return {
                     "data": [
-                        {
-                            "id": "big-pickle",
-                            "name": "Big Pickle",
-                            "cost": {"text": {"input": {"price": 0}}},
-                            "api": {"chat-completions": {"base_url": "https://opencode.ai/inference/openai/v1"}},
-                        },
-                        {
-                            "id": "paid-model",
-                            "name": "Paid Model",
-                            "cost": {"text": {"input": {"price": 5}}},
-                            "api": {"chat-completions": {"base_url": "https://opencode.ai/inference/openai/v1"}},
-                        },
+                        {"id": "google/gemma-4-31b-it:free", "name": "Gemma 4 31B (Free)"},
+                        {"id": "openai/gpt-4o", "name": "GPT-4o"},
                     ]
                 }
 
         return Resp()
 
     monkeypatch.setattr(httpx.AsyncClient, "get", fake_get)
-    res = client.get("/api/opencode-models")
+    res = client.get("/api/openrouter-models")
     assert res.status_code == 200
     ids = [m["id"] for m in res.json()["models"]]
-    assert "big-pickle" in ids
-    assert "paid-model" not in ids
+    assert "google/gemma-4-31b-it:free" in ids
+    assert "openai/gpt-4o" not in ids
 
 
 def test_docs_disabled_by_default():

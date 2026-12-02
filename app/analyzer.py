@@ -9,15 +9,15 @@ from app.schemas import AnalysisReport
 
 ALLOWED_ROLES = {"freelancer", "agency", "employee"}
 
-OPENCODE_CHAT_URL = "https://opencode.ai/inference/openai/v1/chat/completions"
-OPENCODE_MODELS_URL = "https://opencode.ai/zen/v1/models"
+GROQ_CHAT_URL = "https://api.groq.com/openai/v1/chat/completions"
+OPENROUTER_CHAT_URL = "https://openrouter.ai/api/v1/chat/completions"
+OPENROUTER_MODELS_URL = "https://openrouter.ai/api/v1/models"
 
-FALLBACK_OPENCODE_FREE_MODELS = [
-    {"id": "big-pickle", "name": "Big Pickle (Free)"},
-    {"id": "deepseek-v4.1-flash-free", "name": "DeepSeek V4.1 Flash Free"},
-    {"id": "mimo-v2.6-flash-free", "name": "MiMo-V2.6-Flash Free"},
-    {"id": "nemotron-3.5-lightning-free", "name": "Nemotron 3.5 Lightning Free"},
-    {"id": "flint-40b-free", "name": "Flint 40B Free"},
+FALLBACK_OPENROUTER_FREE_MODELS = [
+    {"id": "google/gemma-4-31b-it:free", "name": "Google Gemma 4 31B (Free)"},
+    {"id": "google/gemma-4-26b-a4b-it:free", "name": "Google Gemma 4 26B (Free)"},
+    {"id": "nvidia/nemotron-3.5-lightning:free", "name": "NVIDIA Nemotron 3.5 Lightning (Free)"},
+    {"id": "nvidia/nemotron-3.5-super-vl:free", "name": "NVIDIA Nemotron 3.5 Super VL (Free)"},
 ]
 
 _models_cache: tuple[float, list[dict[str, str]]] = (0.0, [])
@@ -121,11 +121,12 @@ def build_gemini_payload(contract_text: str, role: str) -> dict:
     }
 
 
-def build_opencode_payload(contract_text: str, role: str, model: str) -> dict:
-    return {
+def build_openai_compat_payload(
+    contract_text: str, role: str, model: str, use_json_mode: bool = True
+) -> dict:
+    payload: dict = {
         "model": model,
         "temperature": 0.2,
-        "response_format": {"type": "json_object"},
         "messages": [
             {
                 "role": "system",
@@ -137,6 +138,9 @@ def build_opencode_payload(contract_text: str, role: str, model: str) -> dict:
             },
         ],
     }
+    if use_json_mode:
+        payload["response_format"] = {"type": "json_object"}
+    return payload
 
 
 def _extract_json_object(raw_text: str) -> dict:
@@ -144,11 +148,16 @@ def _extract_json_object(raw_text: str) -> dict:
     fence_match = re.match(r"^```(?:json)?\s*(.*?)\s*```$", cleaned, flags=re.DOTALL | re.IGNORECASE)
     if fence_match:
         cleaned = fence_match.group(1).strip()
+    else:
+        start = cleaned.find("{")
+        end = cleaned.rfind("}")
+        if start != -1 and end > start:
+            cleaned = cleaned[start : end + 1]
     return json.loads(cleaned)
 
 
-async def fetch_opencode_free_models() -> list[dict[str, str]]:
-    """Fetch active zero-cost models from OpenCode Zen with caching and static fallback."""
+async def fetch_openrouter_free_models() -> list[dict[str, str]]:
+    """Fetch active :free models from OpenRouter with caching and static fallback."""
     global _models_cache
     now = time.monotonic()
     cached_at, cached_list = _models_cache
@@ -157,22 +166,21 @@ async def fetch_opencode_free_models() -> list[dict[str, str]]:
 
     try:
         async with httpx.AsyncClient(timeout=6.0) as client:
-            resp = await client.get(OPENCODE_MODELS_URL)
+            resp = await client.get(OPENROUTER_MODELS_URL)
         if resp.status_code == 200:
             items = resp.json().get("data", [])
-            free_models = []
-            for m in items:
-                price = m.get("cost", {}).get("text", {}).get("input", {}).get("price")
-                base_url = (m.get("api") or {}).get("chat-completions", {}).get("base_url")
-                if price == 0 and base_url:
-                    free_models.append({"id": m["id"], "name": m.get("name") or m["id"]})
+            free_models = [
+                {"id": m["id"], "name": m.get("name") or m["id"]}
+                for m in items
+                if isinstance(m.get("id"), str) and m["id"].endswith(":free")
+            ]
             if free_models:
-                _models_cache = (now, free_models)
-                return free_models
+                _models_cache = (now, free_models[:25])
+                return free_models[:25]
     except (httpx.HTTPError, ValueError, TypeError, KeyError):
         pass
 
-    return FALLBACK_OPENCODE_FREE_MODELS
+    return FALLBACK_OPENROUTER_FREE_MODELS
 
 
 async def _call_gemini(
@@ -196,6 +204,8 @@ async def _call_gemini(
 
     if response.status_code in (400, 401, 403):
         raise AnalyzerAuthError("Invalid or unauthorized Gemini API key.")
+    if response.status_code == 429:
+        raise AnalyzerUpstreamError("Gemini rate limit reached. Wait briefly or switch provider.")
     if response.status_code >= 400:
         raise AnalyzerUpstreamError(f"Gemini API returned status {response.status_code}.")
 
@@ -207,39 +217,45 @@ async def _call_gemini(
         raise AnalyzerUpstreamError("Unexpected response format from Gemini API.") from exc
 
 
-async def _call_opencode(
-    contract_text: str, role: str, model: str, api_key: str
+async def _call_openai_compatible(
+    provider_label: str,
+    endpoint: str,
+    contract_text: str,
+    role: str,
+    model: str,
+    api_key: str,
+    use_json_mode: bool = True,
+    extra_headers: dict[str, str] | None = None,
 ) -> AnalysisReport:
-    payload = build_opencode_payload(contract_text, role, model)
+    payload = build_openai_compat_payload(contract_text, role, model, use_json_mode=use_json_mode)
+    headers = {
+        "Content-Type": "application/json",
+        "Authorization": f"Bearer {api_key}",
+    }
+    if extra_headers:
+        headers.update(extra_headers)
 
     try:
-        async with httpx.AsyncClient(timeout=35.0) as client:
-            response = await client.post(
-                OPENCODE_CHAT_URL,
-                headers={
-                    "Content-Type": "application/json",
-                    "Authorization": f"Bearer {api_key}",
-                },
-                json=payload,
-            )
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            response = await client.post(endpoint, headers=headers, json=payload)
     except httpx.HTTPError as exc:
-        raise AnalyzerUpstreamError("Failed to reach OpenCode Zen API.") from exc
+        raise AnalyzerUpstreamError(f"Failed to reach {provider_label} API.") from exc
 
     if response.status_code in (401, 403):
-        raise AnalyzerAuthError("Invalid or unauthorized OpenCode API key.")
-    if response.status_code == 410:
-        raise AnalyzerUpstreamError("The selected OpenCode model has been deprecated; choose an active free model.")
+        raise AnalyzerAuthError(f"Invalid or unauthorized {provider_label} API key.")
     if response.status_code == 429:
-        raise AnalyzerUpstreamError("OpenCode free tier limit reached. Add your OpenCode API key or switch to Gemini BYOK.")
+        raise AnalyzerUpstreamError(
+            f"{provider_label} rate limit reached. Wait briefly or try another provider/model."
+        )
     if response.status_code >= 400:
-        raise AnalyzerUpstreamError(f"OpenCode API returned status {response.status_code}.")
+        raise AnalyzerUpstreamError(f"{provider_label} API returned status {response.status_code}.")
 
     try:
         body = response.json()
         raw_text = body["choices"][0]["message"]["content"]
         return AnalysisReport.model_validate(_extract_json_object(raw_text))
     except (KeyError, IndexError, TypeError, json.JSONDecodeError, ValidationError) as exc:
-        raise AnalyzerUpstreamError("Unexpected response format from OpenCode API.") from exc
+        raise AnalyzerUpstreamError(f"Unexpected response format from {provider_label} API.") from exc
 
 
 async def analyze_contract(
@@ -251,13 +267,41 @@ async def analyze_contract(
 ) -> AnalysisReport:
     supplied_key = (user_api_key or "").strip()
 
-    if provider == "opencode":
-        resolved_key = supplied_key or os.getenv("OPENCODE_API_KEY", "").strip() or "public"
-        resolved_model = (model or os.getenv("OPENCODE_MODEL", "")).strip() or "big-pickle"
-        return await _call_opencode(contract_text, role, resolved_model, resolved_key)
+    if provider == "groq":
+        resolved_key = supplied_key or os.getenv("GROQ_API_KEY", "").strip()
+        if not resolved_key:
+            raise AnalyzerConfigError("Please provide your Groq API key (free at console.groq.com).")
+        resolved_model = (model or os.getenv("GROQ_MODEL", "")).strip() or "llama-3.3-70b-versatile"
+        return await _call_openai_compatible(
+            provider_label="Groq",
+            endpoint=GROQ_CHAT_URL,
+            contract_text=contract_text,
+            role=role,
+            model=resolved_model,
+            api_key=resolved_key,
+            use_json_mode=True,
+        )
+
+    if provider == "openrouter":
+        resolved_key = supplied_key or os.getenv("OPENROUTER_API_KEY", "").strip()
+        if not resolved_key:
+            raise AnalyzerConfigError("Please provide your OpenRouter API key (free at openrouter.ai/keys).")
+        resolved_model = (
+            (model or os.getenv("OPENROUTER_MODEL", "")).strip() or "google/gemma-4-31b-it:free"
+        )
+        return await _call_openai_compatible(
+            provider_label="OpenRouter",
+            endpoint=OPENROUTER_CHAT_URL,
+            contract_text=contract_text,
+            role=role,
+            model=resolved_model,
+            api_key=resolved_key,
+            use_json_mode=False,
+            extra_headers={"X-Title": "ScopeGuard"},
+        )
 
     resolved_key = supplied_key or os.getenv("GEMINI_API_KEY", "").strip()
     if not resolved_key:
-        raise AnalyzerConfigError("Please provide your Gemini API key to run analysis.")
+        raise AnalyzerConfigError("Please provide your Gemini API key (free at aistudio.google.com).")
     resolved_model = (model or os.getenv("GEMINI_MODEL", "")).strip() or "gemini-2.5-flash"
     return await _call_gemini(contract_text, role, resolved_model, resolved_key)
