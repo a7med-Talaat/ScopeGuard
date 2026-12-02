@@ -1,9 +1,9 @@
 # Implementation Plan — ScopeGuard (`tasks.md`)
 
 ## Milestone 1: Foundation, Health Check & Project Skeleton
-- [ ] Task 1.1: Create `requirements.txt` (`fastapi`, `uvicorn[standard]`, `pydantic`, `python-dotenv`, `google-genai`, `pytest`, `httpx`) and `render.yaml` / start command.
-- [ ] Task 1.2: Create FastAPI app (`app/main.py`) with `GET /health` returning `{"status": "ok"}` and HTTP `200`.
-- [ ] Task 1.3: Serve minimal static frontend shell (`static/index.html`).
+- [x] Task 1.1: Create `requirements.txt` (`fastapi`, `uvicorn[standard]`, `pydantic`, `python-dotenv`, `google-genai`, `pytest`, `httpx`) and `render.yaml` / start command.
+- [x] Task 1.2: Create FastAPI app (`app/main.py`) with `GET /health` returning `{"status": "ok"}` and HTTP `200`.
+- [x] Task 1.3: Serve minimal static frontend shell (`static/index.html`).
 - Verification: `pytest` test for `/health` passes; local server starts cleanly.
 
 ## Milestone 2: Core Backend Logic, Validation, Rate Limit & Gemini Integration
