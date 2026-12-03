@@ -260,27 +260,3 @@ node --check app/static/app.js
 ```
 
 ---
-
-## Deployment on Vercel & Monitoring
-
-ScopeGuard uses Vercel's zero-configuration FastAPI detection:
-- `pyproject.toml` declares `[project]` runtime dependencies for Vercel's Python builder.
-- `app/main.py` exposes `app = FastAPI(...)`, and `app/static/` lives inside the `app` package so all static assets are bundled automatically.
-- Static files in `app/static/` are served cleanly at `/static/*` and `/` serves `app/static/index.html`.
-
-**Steps to Deploy:**
-1. Push the repository to GitHub (`.gitignore` excludes `.env`).
-2. Import the repository on [Vercel](https://vercel.com/new).
-3. Configure optional Environment Variables (`GROQ_API_KEY`, `GEMINI_API_KEY`) under **Production and Preview**, then deploy.
-4. Verify `https://<your-domain>.vercel.app/health` returns `{"status":"ok"}`.
-5. Connect an uptime monitor (**HetrixTools**, **Better Stack**, or **UptimeRobot**) to `https://<your-domain>.vercel.app/health` and enable instant alerts (Email / Discord / Telegram).
-
----
-
-## Intentional Non-Goals
-
-To keep ScopeGuard fast, auditable, and zero-friction as a single-feature MVP, the following are intentionally excluded:
-- No user accounts or authentication system (no database attack surface).
-- No server-side persistence of analyzed contracts (recent history stays strictly in the user's browser `localStorage`).
-- No PDF/DOCX file parsing (plain text paste only).
-- No payment or subscription gateway.
