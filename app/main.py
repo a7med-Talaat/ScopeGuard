@@ -1,9 +1,15 @@
 import os
 from pathlib import Path
-from dotenv import load_dotenv
 from fastapi import FastAPI, Header, HTTPException, Request, Response
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+
+try:
+    from dotenv import load_dotenv
+
+    load_dotenv()
+except ImportError:
+    pass
 
 from app.analyzer import (
     AnalyzerAuthError,
@@ -13,8 +19,6 @@ from app.analyzer import (
 )
 from app.rate_limit import SlidingWindowRateLimiter, extract_client_ip
 from app.schemas import AnalysisReport, AnalyzeRequest
-
-load_dotenv()
 
 BASE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR / "static"
