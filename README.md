@@ -2,8 +2,8 @@
 
 **ScopeGuard** is a security-hardened, single-feature MVP web application that analyzes Arabic and English freelance job offers and contracts to uncover hidden scope-creep traps, generate targeted negotiation questions, and draft an editable reply message before you commit.
 
-- **Live Deployment:** https://scopeguard-ochre.vercel.app/
-- **Health Endpoint:** https://scopeguard-ochre.vercel.app/health
+- **Live Deployment:** https://scopeguard-freelancer.vercel.app/
+- **Health Endpoint:** https://scopeguard-freelancer.vercel.app/health
 - **Stack:** Python 3.11+, FastAPI, Pydantic v2, HTTPX, Vanilla HTML/CSS/JS, Vercel Serverless
 
 ---
