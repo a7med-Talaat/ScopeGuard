@@ -20,5 +20,5 @@
 
 ## Milestone 4: Security Audit, GitHub Push, Vercel Deploy & Monitoring
 - [x] Task 4.1: Run Security Audit review (check XSS, Prompt Injection, Rate Limit bypass, Secret exposure, Input limits) and fix any findings.
-- [ ] Task 4.2: Push clean repo to GitHub (`git status` free of `.env`), deploy on Vercel, and configure optional env vars.
+- [x] Task 4.2: Push clean repo to GitHub (`git status` free of `.env`), deploy on Vercel, and configure optional env vars.
 - [ ] Task 4.3: Manually test live Vercel URL + connect UptimeRobot / Better Stack to `/health` with Telegram/Discord/Email alert.
